@@ -151,6 +151,20 @@ MQA 只有 Forge 1.20.1 版本且不开源，这里按它 CurseForge 页面写�
   - MQA 的“延后背包检测”：FTB Quests 1.21.1 已自带（`data.snbt` 的 `detection_delay`，默认 20 刻），不重复实现。
 - MQA 没有 1.21.1 版本，所以不声明不兼容；为它写的任务书文本按上面的语法显示。
 
+### 章节导出与导入（编辑增强模块）
+把一个章节搬到另一个服务器的任务书。FTB Quests 1.21.1 把标题和描述按对象 ID 存在 `lang/` 里，只拷章节文件会丢文字。
+
+1. 在原服务器：编辑模式下右键章节 →「导出章节」，或执行 `/questclusters chapter export <章节ID>`。得到 `config/ftbquests/exports/<章节文件名>.zip`。
+2. 把 zip 放到目标服务器的 `config/ftbquests/exports/`。
+3. 执行 `/questclusters chapter import <包名>`（`/questclusters chapter list` 列出可用的包）。命令需要 2 级权限，导入后自动重新读取任务书。
+
+- 目标任务书已有这一章时默认拒绝。`import <包名> replace` 覆盖原章节，ID 不变，玩家进度保留；`import <包名> copy` 换一套新 ID 另存为副本。
+- 包里有：章节文件、各语言文字、任务集、编辑增强数据和连线预设、评分节点、领取限制与个人任务设置、用到的奖励表、服务器上存在的粘贴图片。
+- 导入前自动备份整本任务书到 `config/ftbquests/quest_clusters_backups/`。
+- 目标任务书里不存在的跨章节前置和任务链接会去掉；未注册的物品、缺少的图片只提示，不改动。已有的同 ID 奖励表保留本地版本。
+- 粘贴图片保存在作者客户端的 `config/` 里，专用服务器上通常没有，需要另外分发。
+- 不支持：1.20.1 与 1.21.1 互导、整本导出、玩家进度、结算页等整本设置。
+
 ### 筛选模块（`filters/`，替代 Smart Filter Extras 3.0.1 的行为，未复用其代码和素材）
 给 FTB 筛选系统（FFS 21.1.4 起）的智能筛选器加四种筛选。**筛选写法与 Smart Filter Extras 完全相同**：筛选字符串存在物品、机器、管道和任务里，无法统一迁移，所以沿用原写法，两者写下的筛选可以互相读取。
 

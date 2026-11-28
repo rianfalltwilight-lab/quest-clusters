@@ -72,6 +72,9 @@ public final class EditorMenus {
             add.add(item("chapter_background", Icons.ART, () -> EditorActions.pickImage(screen, bg,
                     v -> EditorActions.editChapter("chapter_background", ch.id, c -> c.background = v))));
             add.add(ContextMenuItem.subMenu(tr("prerequisites"), Icons.LOCK, prerequisiteItems(screen, ch)));
+            // the package is written on the server, so this is the server command
+            add.add(item("export_chapter", Icons.UP, () -> net.minecraft.client.Minecraft.getInstance().player.connection
+                    .sendCommand("questclusters chapter export " + NodeKeys.hex(ch.id))));
         } else if (object instanceof Quest q) {
             var e = ClientEditor.book().quest(q.id);
             add.add(item("quest_background", Icons.ART, () -> EditorActions.pickImage(screen, e.boxBackground(),
