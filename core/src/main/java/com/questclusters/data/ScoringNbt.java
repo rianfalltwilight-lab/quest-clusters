@@ -40,6 +40,12 @@ public final class ScoringNbt {
         st.putString("theme", s.theme());
         if (!s.background().isEmpty()) st.putString("background", s.background());
         if (s.backgroundMode() != 0) st.putInt("background_mode", s.backgroundMode());
+        SettlementSettings.Staging g = s.staging(), d = SettlementSettings.Staging.DEFAULT;
+        if (g.speed() != d.speed()) st.putFloat("speed", g.speed());
+        if (g.suspense() != d.suspense()) st.putFloat("suspense", g.suspense());
+        if (!g.particles().equals(d.particles())) st.putString("particles", g.particles());
+        if (!g.music().isEmpty()) st.putString("music", g.music());
+        if (!g.rankSound().isEmpty()) st.putString("rank_sound", g.rankSound());
         root.put("settlement", st);
         return root;
     }
@@ -65,7 +71,10 @@ public final class ScoringNbt {
                 st.contains("ranks") ? SettlementSettings.parseRanks(list(st, "ranks")) : SettlementSettings.DEFAULT.ranks(),
                 !st.contains("show_max") || st.getBoolean("show_max"),
                 !st.contains("leaderboard") || st.getBoolean("leaderboard"),
-                st.getString("theme"), st.getString("background"), st.getInt("background_mode"));
+                st.getString("theme"), st.getString("background"), st.getInt("background_mode"),
+                new SettlementSettings.Staging(st.contains("speed") ? st.getFloat("speed") : 1F,
+                        st.contains("suspense") ? st.getFloat("suspense") : 1F, st.getString("particles"),
+                        st.getString("music"), st.getString("rank_sound")));
     }
 
     private static ListTag strings(List<String> l) {

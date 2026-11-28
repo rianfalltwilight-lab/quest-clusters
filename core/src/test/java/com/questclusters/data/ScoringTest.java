@@ -21,6 +21,20 @@ class ScoringTest {
     }
 
     @Test
+    void stagingIsStoredAndKeptInRange() {
+        var d = SettlementSettings.DEFAULT;
+        var custom = new SettlementSettings(d.title(), d.intro(), d.outro(), d.ranks(), true, true, "journey", "", 0,
+                new SettlementSettings.Staging(2F, 0F, "sakura", "minecraft:music.menu", "minecraft:block.bell.use"));
+        var read = ScoringNbt.readSettings(ScoringNbt.write(java.util.Map.of(), custom, net.minecraft.nbt.CompoundTag::new));
+        assertEquals(custom, read);
+        assertEquals(custom.staging(), custom.withLook("neon", "", 0).staging());
+        var old = ScoringNbt.readSettings(ScoringNbt.write(java.util.Map.of(), d, net.minecraft.nbt.CompoundTag::new));
+        assertEquals(SettlementSettings.Staging.DEFAULT, old.staging(), "files without these keys play as before");
+        var wild = new SettlementSettings.Staging(99F, -3F, "bogus", null, "x".repeat(300));
+        assertEquals(new SettlementSettings.Staging(4F, 1F, "theme", "", ""), wild);
+    }
+
+    @Test
     void totalsChaptersAndNodeOrder() {
         Map<Long, ScoreEntry> e = new LinkedHashMap<>();
         e.put(1L, new ScoreEntry(10, "First", false));

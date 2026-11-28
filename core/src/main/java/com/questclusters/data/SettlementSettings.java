@@ -16,9 +16,44 @@ import java.util.List;
  * @param theme        look of the page, one of {@link #THEMES}
  * @param background   texture drawn behind everything ("" = the theme's own backdrop)
  * @param backgroundMode how the background fills the screen ({@link ClusterStyle#MODE_STRETCH} and friends)
+ * @param staging      how the page plays: pace, particles and sounds
  */
 public record SettlementSettings(String title, List<String> intro, List<String> outro, List<Rank> ranks,
-                                 boolean showMax, boolean leaderboard, String theme, String background, int backgroundMode) {
+                                 boolean showMax, boolean leaderboard, String theme, String background, int backgroundMode,
+                                 Staging staging) {
+    /** Extra particles: the theme's own look, none at all (also no theme confetti), or a drifting layer. */
+    public static final List<String> PARTICLES = List.of("theme", "none", "confetti", "sakura", "snow", "embers");
+
+    /**
+     * @param speed     scroll speed, 1 = normal
+     * @param suspense  seconds between the total and the rank
+     * @param particles one of {@link #PARTICLES}
+     * @param music     sound event looping while the page is open ("" = none)
+     * @param rankSound sound event for the rank ("" = the theme's own)
+     */
+    public record Staging(float speed, float suspense, String particles, String music, String rankSound) {
+        public static final float MIN_SPEED = 0.25F, MAX_SPEED = 4F, MAX_SUSPENSE = 10F;
+        public static final int MAX_SOUND = 256;
+        public static final Staging DEFAULT = new Staging(1F, 1F, "theme", "", "");
+
+        public Staging {
+            speed = speed >= MIN_SPEED ? Math.min(MAX_SPEED, speed) : speed > 0F ? MIN_SPEED : 1F; // also NaN
+            suspense = suspense >= 0F ? Math.min(MAX_SUSPENSE, suspense) : 1F;
+            particles = particles == null || !PARTICLES.contains(particles) ? "theme" : particles;
+            music = sound(music);
+            rankSound = sound(rankSound);
+        }
+
+        private static String sound(String s) {
+            return s == null || s.length() > MAX_SOUND ? "" : s.trim();
+        }
+    }
+
+    public SettlementSettings(String title, List<String> intro, List<String> outro, List<Rank> ranks, boolean showMax,
+                              boolean leaderboard, String theme, String background, int backgroundMode) {
+        this(title, intro, outro, ranks, showMax, leaderboard, theme, background, backgroundMode, Staging.DEFAULT);
+    }
+
     /** @param image badge texture shown with the rank ("" = text only), {@code size} its height in px */
     public record Rank(int minPercent, String name, String image, int size) {
         public Rank(int minPercent, String name) {
@@ -32,8 +67,8 @@ public record SettlementSettings(String title, List<String> intro, List<String> 
         }
     }
 
-    /** Built-in looks: end credits, report card, neon starfield, terminal, award podium. */
-    public static final List<String> THEMES = List.of("credits", "report", "neon", "terminal", "podium");
+    /** Built-in looks: end credits, report card, neon starfield, terminal, award podium, journey map. */
+    public static final List<String> THEMES = List.of("credits", "report", "neon", "terminal", "podium", "journey");
     public static final int DEFAULT_BADGE = 64;
 
     public static final SettlementSettings DEFAULT = new SettlementSettings("{quest_clusters.settlement.default_title}",
@@ -48,6 +83,7 @@ public record SettlementSettings(String title, List<String> intro, List<String> 
 
     public SettlementSettings {
         title = title == null ? "" : title;
+        staging = staging == null ? Staging.DEFAULT : staging;
         theme = theme == null || !THEMES.contains(theme) ? THEMES.get(0) : theme;
         background = background == null ? "" : background;
         backgroundMode = Math.max(0, Math.min(2, backgroundMode));
@@ -75,7 +111,7 @@ public record SettlementSettings(String title, List<String> intro, List<String> 
     }
 
     public SettlementSettings withLook(String theme, String background, int backgroundMode) {
-        return new SettlementSettings(title, intro, outro, ranks, showMax, leaderboard, theme, background, backgroundMode);
+        return new SettlementSettings(title, intro, outro, ranks, showMax, leaderboard, theme, background, backgroundMode, staging);
     }
 
     /** "90=&amp;6S" lines (with "|image=…|size=…" for a badge), the format used in the editor. */

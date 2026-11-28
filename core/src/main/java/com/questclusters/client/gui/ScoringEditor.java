@@ -75,11 +75,14 @@ public final class ScoringEditor {
         boolean[] flags = {s.showMax(), s.leaderboard()};
         String[] look = {s.theme(), s.background()};
         int[] mode = {s.backgroundMode()};
+        double[] pace = {s.staging().speed(), s.staging().suspense()};
+        String[] show = {s.staging().particles(), s.staging().music(), s.staging().rankSound()};
         ConfigGroup g = new ConfigGroup("quest_clusters.settlement", accepted -> {
             screen.openGui();
             if (accepted) {
                 Net.sendToServer(new ClusterPayloads.SetSettlement(new SettlementSettings(title[0], intro, outro,
-                        SettlementSettings.parseRanks(ranks), flags[0], flags[1], look[0], look[1], mode[0])));
+                        SettlementSettings.parseRanks(ranks), flags[0], flags[1], look[0], look[1], mode[0],
+                        new SettlementSettings.Staging((float) pace[0], (float) pace[1], show[0], show[1], show[2]))));
             }
         });
         int o = 0;
@@ -98,6 +101,14 @@ public final class ScoringEditor {
                 v -> look[1] = v == null || v.equals(none) ? "" : v.toString(), none).setOrder(o++);
         g.addEnum("background_mode", ClusterEditor.BackgroundMode.values()[mode[0]], v -> mode[0] = v.ordinal(),
                 ClusterEditor.BackgroundMode.NAME_MAP, ClusterEditor.BackgroundMode.STRETCH).setOrder(o++);
+        g.addDouble("speed", pace[0], v -> pace[0] = v, 1D, SettlementSettings.Staging.MIN_SPEED,
+                SettlementSettings.Staging.MAX_SPEED).setOrder(o++);
+        g.addDouble("suspense", pace[1], v -> pace[1] = v, 1D, 0D, SettlementSettings.Staging.MAX_SUSPENSE).setOrder(o++);
+        g.addEnum("particles", show[0], v -> show[0] = v, dev.ftb.mods.ftblibrary.config.NameMap.of(SettlementSettings.PARTICLES.get(0),
+                SettlementSettings.PARTICLES).name(p -> Component.translatable("quest_clusters.settlement.particles."
+                + (p == null ? SettlementSettings.PARTICLES.get(0) : p))).create(), SettlementSettings.PARTICLES.get(0)).setOrder(o++);
+        g.addString("music", show[1], v -> show[1] = v, "").setOrder(o++);
+        g.addString("rank_sound", show[2], v -> show[2] = v, "").setOrder(o++);
         new EditConfigScreen(g).openGui();
     }
 }

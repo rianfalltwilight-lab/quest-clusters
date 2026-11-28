@@ -84,6 +84,7 @@ public final class DevSelfTest {
     private static double[] before;
     private static int[] dragFrom;
     private static int waitedForSettlement;
+    private static int pacingTicks;
     private static int limitBase, limitXp;
     private static boolean[] personalResult = new boolean[0];
     private static boolean personalSaved;
@@ -714,6 +715,73 @@ public final class DevSelfTest {
             Minecraft.getInstance().screen.onClose();
             return 5;
         });
+        // the page played from the start: opening, held-back rank, summary card
+        STEPS.add(() -> {
+            var s = new com.questclusters.data.SettlementSettings("Pacing", List.of(), List.of("The end"),
+                    List.of(new com.questclusters.data.SettlementSettings.Rank(0, "S")), true, false);
+            Minecraft.getInstance().setScreen(new com.questclusters.client.gui.SettlementScreen(null, s));
+            pacingTicks = 0;
+            return 10;
+        });
+        STEPS.add(() -> {
+            if (Minecraft.getInstance().screen instanceof com.questclusters.client.gui.SettlementScreen ss) {
+                check(ss.shownCount() == ss.openingCount() && ss.openingCount() > 0 && !ss.rankRevealed(),
+                        "settlement opens with the title alone (" + ss.shownCount() + " of " + ss.lineCount() + " parts)");
+                ss.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE, 0, 0);
+            }
+            return 1;
+        });
+        STEPS.add(() -> {
+            if (Minecraft.getInstance().screen instanceof com.questclusters.client.gui.SettlementScreen ss
+                    && !ss.summaryShown() && pacingTicks++ < 2000) {
+                return -1;
+            }
+            check(Minecraft.getInstance().screen instanceof com.questclusters.client.gui.SettlementScreen ss
+                            && ss.rankRevealed() && ss.summaryShown() && ss.shownCount() == ss.lineCount(),
+                    "settlement plays through to the rank and the summary card (after " + pacingTicks + " ticks)");
+            return 20;
+        });
+        STEPS.add(() -> {
+            shot("qc_15_settlement_summary");
+            var s = new com.questclusters.data.SettlementSettings("Skip", List.of(), List.of(),
+                    List.of(new com.questclusters.data.SettlementSettings.Rank(0, "S")), true, false);
+            Minecraft.getInstance().setScreen(new com.questclusters.client.gui.SettlementScreen(null, s));
+            if (Minecraft.getInstance().screen instanceof com.questclusters.client.gui.SettlementScreen ss) {
+                ss.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0, 0);
+                check(ss.rankRevealed() && ss.summaryShown(), "settlement: Enter jumps to the summary card");
+                ss.onClose();
+            }
+            return 5;
+        });
+        // the author's staging: music while open, particles, a faster page without suspense
+        STEPS.add(() -> {
+            var s = new com.questclusters.data.SettlementSettings("Staging", List.of(), List.of(),
+                    List.of(new com.questclusters.data.SettlementSettings.Rank(0, "S")), true, false, "credits", "", 0,
+                    new com.questclusters.data.SettlementSettings.Staging(4F, 0F, "sakura", "minecraft:music.menu",
+                            "minecraft:entity.player.levelup"));
+            Minecraft.getInstance().setScreen(new com.questclusters.client.gui.SettlementScreen(null, s));
+            pacingTicks = 0;
+            return 20;
+        });
+        STEPS.add(() -> {
+            if (Minecraft.getInstance().screen instanceof com.questclusters.client.gui.SettlementScreen ss
+                    && !ss.rankRevealed() && pacingTicks++ < 2000) {
+                return -1;
+            }
+            return 10; // let the revealed rank be drawn before the screenshot
+        });
+        STEPS.add(() -> {
+            if (Minecraft.getInstance().screen instanceof com.questclusters.client.gui.SettlementScreen ss) {
+                check(ss.musicStarted() && ss.rankRevealed(), "settlement staging: music plays and the rank comes (after "
+                        + pacingTicks + " ticks)");
+                shot("qc_15_settlement_staging");
+                ss.onClose();
+                check(!ss.musicStarted(), "settlement staging: music stops with the page");
+            } else {
+                check(false, "settlement staging page opens");
+            }
+            return 5;
+        });
         // every theme, with an image line, a rank badge and (for some) a background image
         for (String theme : com.questclusters.data.SettlementSettings.THEMES) {
             STEPS.add(() -> {
@@ -736,6 +804,9 @@ public final class DevSelfTest {
                     check(ss.theme().equals(theme) && lines.contains("[image quest_clusters:textures/devtest/strip_h.png]")
                                     && lines.contains("S") && lines.stream().anyMatch(l -> l.contains("60") && l.contains("100")),
                             "settlement theme " + theme + " shows the image line, total and rank: " + lines);
+                    if (theme.equals("journey")) {
+                        check(ss.stopCount() == 3, "settlement journey map has a stop per node (" + ss.stopCount() + ")");
+                    }
                     shot("qc_15_settlement_" + theme);
                     ss.onClose();
                 } else {

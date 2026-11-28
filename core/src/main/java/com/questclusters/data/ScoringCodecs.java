@@ -30,7 +30,8 @@ public final class ScoringCodecs {
             List<String> intro = LINES.decode(buf), outro = LINES.decode(buf), ranks = LINES.decode(buf);
             boolean showMax = buf.readBoolean(), leaderboard = buf.readBoolean();
             return new SettlementSettings(title, intro, outro, SettlementSettings.parseRanks(ranks), showMax, leaderboard,
-                    TEXT.decode(buf), TEXT.decode(buf), buf.readByte());
+                    TEXT.decode(buf), TEXT.decode(buf), buf.readByte(), new SettlementSettings.Staging(buf.readFloat(),
+                    buf.readFloat(), TEXT.decode(buf), TEXT.decode(buf), TEXT.decode(buf)));
         }
 
         @Override
@@ -44,6 +45,11 @@ public final class ScoringCodecs {
             TEXT.encode(buf, s.theme());
             TEXT.encode(buf, s.background());
             buf.writeByte(s.backgroundMode());
+            buf.writeFloat(s.staging().speed());
+            buf.writeFloat(s.staging().suspense());
+            TEXT.encode(buf, s.staging().particles());
+            TEXT.encode(buf, s.staging().music());
+            TEXT.encode(buf, s.staging().rankSound());
         }
     };
 
