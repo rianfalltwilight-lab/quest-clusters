@@ -131,6 +131,7 @@ final class EditorDevTest {
         DevSelfTest.addModuleSteps(bookCheckSteps());
         DevSelfTest.addModuleSteps(treeSteps());
         DevSelfTest.addModuleSteps(perfSteps());
+        DevSelfTest.addModuleSteps(zoomedLineSteps());
         DevSelfTest.addModuleSteps(DevSelfTest.configScreenSteps("quest_clusters_editor", "qc_37_editor_settings", () -> List.of(
                 "quest_clusters_editor.configuration.title",
                 "quest_clusters_editor.configuration.render_kill_task_entity_models",
@@ -965,6 +966,79 @@ final class EditorDevTest {
                     DevSelfTest.questScreen().openGui();
                     editMode(wasEditing[0]);
                     return 20;
+                });
+    }
+
+    /** Off-screen line culling must keep the lines on screen when zoomed in and scrolled far from the origin. */
+    static List<java.util.function.IntSupplier> zoomedLineSteps() {
+        long[] pair = new long[2];
+        int[] zoom = new int[1];
+        boolean[] wasEditing = new boolean[1];
+        return List.of(
+                () -> {
+                    wasEditing[0] = ClientQuestFile.canClientPlayerEdit();
+                    editMode(true);
+                    return 20;
+                },
+                () -> {
+                    var qs = DevSelfTest.questScreen();
+                    qs.openGui();
+                    qs.open(ClientQuestFile.INSTANCE.getChapter(C1), false);
+                    return 10;
+                },
+                () -> {
+                    var qs = DevSelfTest.questScreen();
+                    zoom[0] = qs.getZoom();
+                    for (int i = 0; i < 8; i++) qs.addZoom(1);
+                    return 30;
+                },
+                () -> {
+                    var panel = DevSelfTest.questScreen().questPanel;
+                    java.util.Map<Long, dev.ftb.mods.ftbquests.quest.Quest> shown = new java.util.HashMap<>();
+                    for (var w : panel.getWidgets()) {
+                        if (w instanceof dev.ftb.mods.ftbquests.client.gui.quests.QuestButton b && w.shouldDraw()) {
+                            var q = ((com.questclusters.mixin.client.QuestButtonAccessor) b).quest_clusters$getQuest();
+                            shown.put(q.id, q);
+                        }
+                    }
+                    // the visible dependency line farthest from the chapter's top left corner
+                    double[] best = {-Double.MAX_VALUE, 0, 0};
+                    for (var q : shown.values()) {
+                        if (q.shouldHideDependencyLines()) continue;
+                        q.streamDependencies().forEach(d -> {
+                            var o = shown.get(d.id);
+                            if (o == null || o.shouldHideDependentLines()) return;
+                            double x = (q.getX() + o.getX()) / 2, y = (q.getY() + o.getY()) / 2;
+                            if (x + y > best[0]) {
+                                best[0] = x + y;
+                                best[1] = x;
+                                best[2] = y;
+                                pair[0] = q.id;
+                                pair[1] = o.id;
+                            }
+                        });
+                    }
+                    panel.scrollTo(best[1], best[2]); // the line's middle is now the middle of the panel
+                    com.questclusters.editor.perf.VisibilityCache.drawnProbe = new java.util.HashSet<>();
+                    return 10;
+                },
+                () -> {
+                    var qs = DevSelfTest.questScreen();
+                    var drawn = com.questclusters.editor.perf.VisibilityCache.drawnProbe;
+                    com.questclusters.editor.perf.VisibilityCache.drawnProbe = null;
+                    DevSelfTest.moduleCheck(pair[0] != 0 && (drawn.contains(pair[0] + ">" + pair[1]) || drawn.contains(pair[1] + ">" + pair[0])),
+                            "perf: dependency line in the middle of the screen is drawn when zoomed in (zoom " + qs.getZoom()
+                                    + ", scroll " + (int) qs.questPanel.getScrollX() + "," + (int) qs.questPanel.getScrollY()
+                                    + ", line " + Long.toHexString(pair[0]) + " - " + Long.toHexString(pair[1]) + ", drawn " + drawn.size() + ")");
+                    DevSelfTest.moduleShot("qc_43_zoomed_lines");
+                    return 10;
+                },
+                () -> {
+                    var qs = DevSelfTest.questScreen();
+                    for (int i = 0; i < 8 && qs.getZoom() > zoom[0]; i++) qs.addZoom(-1);
+                    qs.questPanel.scrollTo(0, 0);
+                    editMode(wasEditing[0]);
+                    return 30;
                 });
     }
 

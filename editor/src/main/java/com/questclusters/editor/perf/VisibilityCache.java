@@ -13,6 +13,8 @@ public final class VisibilityCache {
     private static final Map<Quest, Boolean> CACHE = new IdentityHashMap<>();
     /** Dev self-test statistics: dependency lines skipped because they were off screen. */
     public static int culledLines;
+    /** Dev self-test: when set, collects the "quest id>quest id" of every dependency line that was drawn. */
+    public static java.util.Set<String> drawnProbe;
 
     private VisibilityCache() {
     }
