@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 /** Client options ({@code config/quest_clusters_editor-client.toml}); same keys as Quest Enhance's client config. */
 public final class EditorConfig {
     public static final ModConfigSpec SPEC;
-    public static final ModConfigSpec.BooleanValue KILL_TASK_MODELS, OPEN_ADVANCEMENTS, MARKUP, CENTER_ALL, VISIBILITY_CACHE, CULL_LINES, SMART_GUIDES, NAVIGATOR, IMPORTED;
+    public static final ModConfigSpec.BooleanValue KILL_TASK_MODELS, OPEN_ADVANCEMENTS, MARKUP, CENTER_ALL, VISIBILITY_CACHE, CULL_LINES, SMART_GUIDES, NAVIGATOR, ROUTE_TRACKER_HUD, IMPORTED;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -28,6 +28,8 @@ public final class EditorConfig {
                 .define("smart_guides", true);
         NAVIGATOR = b.comment("Show the bottom-right Navigator minimap in edit mode (F8 minimizes/expands)")
                 .define("navigator_minimap", true);
+        ROUTE_TRACKER_HUD = b.comment("Show the pinned quest route tracker card on the in-game HUD")
+                .define("route_tracker_hud", true);
         IMPORTED = b.comment("Set once Quest Enhance's client options were copied (internal)").define("imported_quest_enhance", false);
         SPEC = b.build();
     }

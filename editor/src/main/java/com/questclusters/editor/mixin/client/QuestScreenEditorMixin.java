@@ -70,13 +70,15 @@ public abstract class QuestScreenEditorMixin {
         com.questclusters.editor.client.gui.StyleEyedropper.renderForeground(g, qs, mx, my);
         com.questclusters.editor.client.gui.NavigatorHud.renderForeground(g, qs, mx, my);
         com.questclusters.editor.client.gui.LayersPanel.renderForeground(g, qs, mx, my);
+        com.questclusters.editor.client.gui.QuestChainHud.renderForeground(g, qs, mx, my);
     }
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void quest_clusters_editor$studioKeys(dev.ftb.mods.ftblibrary.ui.input.Key key,
                                                   org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
         QuestScreen qs = (QuestScreen) (Object) this;
-        if (com.questclusters.editor.client.gui.LayersPanel.keyPressed(qs, key)
+        if (com.questclusters.editor.client.gui.QuestChainHud.keyPressed(qs, key)
+                || com.questclusters.editor.client.gui.LayersPanel.keyPressed(qs, key)
                 || com.questclusters.editor.client.gui.NavigatorHud.keyPressed(qs, key)
                 || com.questclusters.editor.client.gui.StyleEyedropper.keyPressed(qs, key)) {
             cir.setReturnValue(true);

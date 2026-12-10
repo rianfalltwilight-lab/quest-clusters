@@ -204,6 +204,10 @@ public final class DecorativeLinesWidget extends Widget {
         boolean customTint = preset != null && (presetTex != null || preset.color() != LinePreset.WHITE);
         int start = customTint ? preset.color() : START;
         int end = customTint ? preset.color() : END;
+        if (QuestChainHud.isSpotlightActive()) {
+            start = (Math.min(44, (start >>> 24)) << 24) | (start & 0x00FFFFFF);
+            end = (Math.min(44, (end >>> 24)) << 24) | (end & 0x00FFFFFF);
+        }
 
         long now = System.currentTimeMillis();
         com.questclusters.client.Textures.Frame frame = null;

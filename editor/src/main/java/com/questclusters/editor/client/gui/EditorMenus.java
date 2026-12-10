@@ -101,6 +101,12 @@ public final class EditorMenus {
             add.add(ContextMenuItem.subMenu(tr("node_lines"), Icons.ART, nodeLineItems(screen, m.getChapter().id, node)));
         }
         if ((object instanceof Quest || object instanceof QuestLink) && !screen.isViewingQuest()) {
+            Quest targetQuest = object instanceof Quest q3 ? q3 : ((QuestLink) object).getQuest().orElse(null);
+            if (targetQuest != null) {
+                add.add(item("chain.highlight", Icons.COMPASS, () -> QuestChainHud.toggleFor(targetQuest.id)));
+                add.add(item(RouteTrackerHud.isTracking(targetQuest.id) ? "chain.untrack" : "chain.track",
+                        Icons.MARKER, () -> RouteTrackerHud.toggleTrack(targetQuest.id)));
+            }
             List<ContextMenuItem> lines = hiddenLineItems(screen, (Movable) object);
             if (!lines.isEmpty()) add.add(ContextMenuItem.subMenu(tr("hidden_lines"), Icons.SETTINGS, lines));
         }

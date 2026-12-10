@@ -34,6 +34,13 @@ public abstract class QuestPanelEditorMixin {
         }
     }
 
+    @Inject(method = "draw", at = @At("HEAD"))
+    private void quest_clusters_editor$beginCanvasFrame(net.minecraft.client.gui.GuiGraphics g,
+                                                        dev.ftb.mods.ftblibrary.ui.Theme theme,
+                                                        int x, int y, int w, int h, CallbackInfo ci) {
+        com.questclusters.editor.client.gui.QuestChainHud.beginCanvasFrame();
+    }
+
     @Inject(method = "draw", at = @At(value = "INVOKE",
             target = "Ldev/ftb/mods/ftbquests/client/gui/quests/QuestScreen;getQuestButtonSize()D"))
     private void quest_clusters_editor$smartGuidesSnapOnDraw(net.minecraft.client.gui.GuiGraphics g,
@@ -45,6 +52,7 @@ public abstract class QuestPanelEditorMixin {
     @Inject(method = "mousePressed", at = @At("HEAD"))
     private void quest_clusters_editor$smartGuidesSnapOnPlace(dev.ftb.mods.ftblibrary.ui.input.MouseButton button,
                                                               org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
+        com.questclusters.editor.client.gui.QuestChainHud.beginCanvasFrame();
         com.questclusters.editor.client.gui.SmartGuidesHud.snapMovingSelection((QuestPanel) (Object) this);
     }
 
@@ -71,16 +79,40 @@ public abstract class QuestPanelEditorMixin {
         }
         var chapter = ((com.questclusters.mixin.client.QuestScreenAccessor) qs).quest_clusters$getSelectedChapter();
         var hidden = QuestEnhanceCompat.hiddenLine(chapter, from.moveAndDeleteFocus(), to.moveAndDeleteFocus());
-        if (hidden.isEmpty()) {
-            op.call(panel, from, to, ps, s, r, g, b, a, a1, mu, t);
-        } else if (ClientQuestFile.INSTANCE != null && ClientQuestFile.INSTANCE.canEdit()) {
-            com.questclusters.editor.client.EditorDebug.hiddenPurple++;
-            op.call(panel, from, to, ps, s, 196, 98, 255, a, a1, mu, t);
-        } else if (hidden.get().revealOnHover() && (from.isMouseOver() || to.isMouseOver())) {
-            com.questclusters.editor.client.EditorDebug.hiddenRevealed++;
-            op.call(panel, from, to, ps, s, r, g, b, a, a1, mu, t);
-        } else {
-            com.questclusters.editor.client.EditorDebug.hiddenSkipped++;
+        int dr = r, dg = g, db = b;
+        if (hidden.isPresent()) {
+            if (ClientQuestFile.INSTANCE != null && ClientQuestFile.INSTANCE.canEdit()) {
+                com.questclusters.editor.client.EditorDebug.hiddenPurple++;
+                dr = 196;
+                dg = 98;
+                db = 255;
+            } else if (hidden.get().revealOnHover() && (from.isMouseOver() || to.isMouseOver())) {
+                com.questclusters.editor.client.EditorDebug.hiddenRevealed++;
+            } else {
+                com.questclusters.editor.client.EditorDebug.hiddenSkipped++;
+                return;
+            }
         }
+        if (com.questclusters.editor.client.gui.QuestChainHud.isSpotlightActive()) {
+            var snap = com.questclusters.editor.client.gui.QuestChainHud.currentSnapshot();
+            if (snap != null) {
+                long qFrom = ((com.questclusters.mixin.client.QuestButtonAccessor) from).quest_clusters$getQuest().id;
+                long qTo = ((com.questclusters.mixin.client.QuestButtonAccessor) to).quest_clusters$getQuest().id;
+                var kind = snap.classifyEdge(qFrom, qTo);
+                dr = kind.r();
+                dg = kind.g();
+                db = kind.b();
+                if (kind == com.questclusters.editor.data.QuestChainGraph.EdgeKind.DIMMED) {
+                    a = Math.min(a, 34);
+                    a1 = Math.min(a1, 34);
+                    com.questclusters.editor.client.gui.QuestChainHud.lastDimmedEdges++;
+                } else {
+                    a = 255;
+                    a1 = 255;
+                    com.questclusters.editor.client.gui.QuestChainHud.lastHighlightedEdges++;
+                }
+            }
+        }
+        op.call(panel, from, to, ps, s, dr, dg, db, a, a1, mu, t);
     }
 }

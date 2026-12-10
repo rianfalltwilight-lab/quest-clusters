@@ -25,12 +25,14 @@ public final class EditorClient {
             }
         });
         com.questclusters.editor.client.desc.DescriptionComponents.register();
+        com.questclusters.editor.client.gui.RouteTrackerHud.register();
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             ClientEditor.clear();
             com.questclusters.editor.client.gui.SmartGuidesHud.clear();
             com.questclusters.editor.client.gui.StyleEyedropper.clear();
             com.questclusters.editor.client.gui.LayersPanel.clear();
             com.questclusters.editor.client.gui.NavigatorHud.clear();
+            com.questclusters.editor.client.gui.QuestChainHud.clear();
         });
         if (System.getProperty("quest_clusters.devtest") != null) {
             EditorDevTest.register();
@@ -59,7 +61,8 @@ public final class EditorClient {
                 java.util.Map.entry("quest_visibility_cache", com.questclusters.editor.EditorConfig.VISIBILITY_CACHE),
                 java.util.Map.entry("cull_offscreen_dependency_lines", com.questclusters.editor.EditorConfig.CULL_LINES),
                 java.util.Map.entry("smart_guides", com.questclusters.editor.EditorConfig.SMART_GUIDES),
-                java.util.Map.entry("navigator_minimap", com.questclusters.editor.EditorConfig.NAVIGATOR))) {
+                java.util.Map.entry("navigator_minimap", com.questclusters.editor.EditorConfig.NAVIGATOR),
+                java.util.Map.entry("route_tracker_hud", com.questclusters.editor.EditorConfig.ROUTE_TRACKER_HUD))) {
             var value = e.getValue();
             group.addBool(e.getKey(), value.get(), value::set, value.getDefault());
         }

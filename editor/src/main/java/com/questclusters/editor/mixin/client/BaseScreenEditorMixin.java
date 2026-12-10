@@ -23,7 +23,8 @@ public abstract class BaseScreenEditorMixin {
     @Inject(method = "mousePressed", at = @At("HEAD"), cancellable = true)
     private void quest_clusters_editor$mousePressed(MouseButton button, CallbackInfoReturnable<Boolean> cir) {
         if (!((Object) this instanceof QuestScreen qs) || qs.anyModalPanelOpen()) return;
-        if (LayersPanel.mousePressed(qs, button)
+        if (com.questclusters.editor.client.gui.QuestChainHud.mousePressed(qs, button)
+                || LayersPanel.mousePressed(qs, button)
                 || NavigatorHud.mousePressed(qs, button)
                 || SmartGuidesHud.mousePressed(qs, button)
                 || StyleEyedropper.mousePressed(qs, button)) {
@@ -47,7 +48,9 @@ public abstract class BaseScreenEditorMixin {
     /*@Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
     private void quest_clusters_editor$mouseScrolled(double scroll, CallbackInfoReturnable<Boolean> cir) {
     *///?}
-        if ((Object) this instanceof QuestScreen qs && !qs.anyModalPanelOpen() && LayersPanel.mouseScrolled(qs, scroll)) {
+        if ((Object) this instanceof QuestScreen qs && !qs.anyModalPanelOpen()
+                && (com.questclusters.editor.client.gui.QuestChainHud.mouseScrolled(qs, scroll)
+                || LayersPanel.mouseScrolled(qs, scroll))) {
             cir.setReturnValue(true);
         }
     }

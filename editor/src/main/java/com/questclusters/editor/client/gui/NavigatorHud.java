@@ -139,7 +139,7 @@ public final class NavigatorHud {
             return;
         }
 
-        nw = LayersPanel.isOpen() ? LayersPanel.PANEL_W : DEFAULT_W;
+        nw = QuestChainHud.isSidebarOpen() ? QuestChainHud.PANEL_W : (LayersPanel.isOpen() ? LayersPanel.PANEL_W : DEFAULT_W);
         nh = EXPANDED_H;
         nx = qs.width - nw - 22;
         ny = qs.height - nh - 6;

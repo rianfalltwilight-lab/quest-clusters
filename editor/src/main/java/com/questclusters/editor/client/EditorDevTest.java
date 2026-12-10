@@ -133,13 +133,15 @@ final class EditorDevTest {
         DevSelfTest.addModuleSteps(perfSteps());
         DevSelfTest.addModuleSteps(zoomedLineSteps());
         DevSelfTest.addModuleSteps(studioSuiteSteps());
+        DevSelfTest.addModuleSteps(chainSpotlightSteps());
         DevSelfTest.addModuleSteps(TransferDevTest.steps());
         DevSelfTest.addModuleSteps(DevSelfTest.configScreenSteps("quest_clusters_editor", "qc_37_editor_settings", () -> List.of(
                 "quest_clusters_editor.configuration.title",
                 "quest_clusters_editor.configuration.render_kill_task_entity_models",
                 "quest_clusters_editor.configuration.open_advancement_tasks",
                 "quest_clusters_editor.configuration.smart_guides",
-                "quest_clusters_editor.configuration.navigator_minimap")));
+                "quest_clusters_editor.configuration.navigator_minimap",
+                "quest_clusters_editor.configuration.route_tracker_hud")));
         DevSelfTest.addModuleSteps(List.<IntSupplier>of(
                 () -> {
                     Path quests = FMLPaths.CONFIGDIR.get().resolve("ftbquests/quests");
@@ -613,6 +615,69 @@ final class EditorDevTest {
                     com.questclusters.editor.client.gui.NavigatorHud.clear();
                     EditorActions.send("line_presets", com.questclusters.editor.client.gui.LinePresetsScreen.patch(ClientEditor.book(), List.of()));
                     return 25;
+                });
+    }
+
+    /** Quest Chain Spotlight (canvas halos + dimming), docked Quest Chain lineage sidebar, and Route Tracker HUD. */
+    static List<java.util.function.IntSupplier> chainSpotlightSteps() {
+        boolean[] wasExpanded = new boolean[1];
+        return List.of(
+                () -> {
+                    var qs = DevSelfTest.questScreen();
+                    qs.openGui();
+                    qs.open(ClientQuestFile.INSTANCE.getChapter(C1), false);
+                    var c = com.questclusters.client.ClientClusters.store().get(0xF1L).orElse(null);
+                    if (c != null) {
+                        wasExpanded[0] = com.questclusters.client.ClusterViewState.isExpanded(c);
+                        com.questclusters.client.ClusterViewState.setExpanded(c, true);
+                    }
+                    com.questclusters.editor.client.gui.QuestChainHud.focus(0xD2L);
+                    com.questclusters.editor.client.gui.QuestChainHud.jumpToQuest(
+                            qs, ClientQuestFile.INSTANCE.getQuest(0xD2L), false);
+                    com.questclusters.editor.client.gui.RouteTrackerHud.track(0xD2L);
+                    return 25;
+                },
+                () -> {
+                    DevSelfTest.moduleCheck(com.questclusters.editor.client.gui.QuestChainHud.lastSidebarRendered
+                                    && com.questclusters.editor.client.gui.QuestChainHud.visibleRowCount() >= 2,
+                            "chain: docked quest chain sidebar rendered ("
+                                    + com.questclusters.editor.client.gui.QuestChainHud.visibleRowCount() + " rows)");
+                    DevSelfTest.moduleCheck(com.questclusters.editor.client.gui.QuestChainHud.lastHighlightedNodes >= 2
+                                    && com.questclusters.editor.client.gui.QuestChainHud.lastDimmedNodes >= 1,
+                            "chain: canvas spotlight highlighted chain & dimmed unrelated quests ("
+                                    + com.questclusters.editor.client.gui.QuestChainHud.lastHighlightedNodes + " lit, "
+                                    + com.questclusters.editor.client.gui.QuestChainHud.lastDimmedNodes + " dimmed)");
+                    DevSelfTest.moduleCheck(com.questclusters.editor.client.gui.QuestChainHud.lastHighlightedEdges >= 1,
+                            "chain: active dependency lines highlighted ("
+                                    + com.questclusters.editor.client.gui.QuestChainHud.lastHighlightedEdges + " edges)");
+                    DevSelfTest.moduleShot("qc_48_quest_chain_spotlight");
+
+                    // Verify ViewQuestPanel footer buttons ("Quest Chain (H)" and "Untrack Route")
+                    DevSelfTest.questScreen().open(ClientQuestFile.INSTANCE.getQuest(0xD2L), false);
+                    return 20;
+                },
+                () -> {
+                    List<dev.ftb.mods.ftblibrary.ui.Widget> all = new ArrayList<>();
+                    collect(DevSelfTest.questScreen().viewQuestPanel, all);
+                    boolean hasChainBtn = all.stream().anyMatch(w -> w instanceof dev.ftb.mods.ftblibrary.ui.SimpleTextButton b
+                            && b.getTitle().getString().equals(
+                            net.minecraft.network.chat.Component.translatable("quest_clusters_editor.chain.view_btn").getString()));
+                    DevSelfTest.moduleCheck(hasChainBtn, "chain: quest detail panel includes Quest Chain quick button");
+                    DevSelfTest.questScreen().closeQuest();
+                    Minecraft.getInstance().setScreen(null);
+                    return 15;
+                },
+                () -> {
+                    DevSelfTest.moduleCheck(com.questclusters.editor.client.gui.RouteTrackerHud.lastRendered,
+                            "chain: pinned Route Tracker HUD card rendered in-game");
+                    DevSelfTest.moduleShot("qc_49_route_tracker_hud");
+                    com.questclusters.editor.client.gui.QuestChainHud.clear();
+                    com.questclusters.client.ClientClusters.store().get(0xF1L)
+                            .ifPresent(c -> com.questclusters.client.ClusterViewState.setExpanded(c, wasExpanded[0]));
+                    var qs = DevSelfTest.questScreen();
+                    qs.openGui();
+                    qs.open(ClientQuestFile.INSTANCE.getChapter(C2), false);
+                    return 20;
                 });
     }
 

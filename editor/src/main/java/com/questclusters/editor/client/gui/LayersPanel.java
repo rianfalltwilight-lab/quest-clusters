@@ -104,6 +104,7 @@ public final class LayersPanel {
     public static void setOpen(boolean on) {
         open = on;
         if (!on) searchFocused = false;
+        else QuestChainHud.setSidebarOpen(false);
     }
 
     public static void toggle() {
