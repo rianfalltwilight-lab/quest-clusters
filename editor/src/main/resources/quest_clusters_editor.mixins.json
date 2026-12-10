@@ -23,6 +23,8 @@
     "client.ChapterImageMenuMixin",
     "client.ChapterLinePresetConfigMixin",
     "client.CenterLineKeyMixin",
+    "client.ChapterButtonDirectoryMixin",
+    "client.ChapterGroupButtonDirectoryMixin",
     "client.ChapterPanelEditorMixin",
     "client.DescriptionLineDrawMixin",
     "client.DescriptionPasteMixin",

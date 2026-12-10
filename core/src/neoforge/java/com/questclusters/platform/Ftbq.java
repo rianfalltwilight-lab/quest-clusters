@@ -189,6 +189,124 @@ public final class Ftbq {
         return file.getBase(newId) instanceof dev.ftb.mods.ftbquests.quest.QuestLink ql ? ql : null;
     }
 
+    public static dev.ftb.mods.ftbquests.quest.ChapterGroup serverCreateChapterGroup(ServerQuestFile file, String title) {
+        var proto = new dev.ftb.mods.ftbquests.quest.ChapterGroup(0L, file);
+        long newId = file.newID();
+        file.getHistoryStack().addAndApply(file, new dev.ftb.mods.ftbquests.quest.history.events.CreateQuestObjects(
+                List.of(dev.ftb.mods.ftbquests.quest.history.CreateOrDeleteRecord.ofQuestObject(proto).withNewID(newId)), null));
+        var created = file.getChapterGroup(newId);
+        if (created != null && !created.isDefaultGroup() && title != null && !title.isBlank()) {
+            dev.ftb.mods.ftbquests.quest.history.events.UpdateTranslation.create(
+                    file, created, file.getFallbackLocale(),
+                    dev.ftb.mods.ftbquests.quest.translation.TranslationKey.TITLE,
+                    com.mojang.datafixers.util.Either.left(title)
+            ).ifPresent(e -> file.getHistoryStack().addAndApply(file, e));
+        }
+        return created;
+    }
+
+    public static void serverMoveChapterToGroup(ServerQuestFile file, dev.ftb.mods.ftbquests.quest.Chapter chapter,
+                                                dev.ftb.mods.ftbquests.quest.ChapterGroup targetGroup) {
+        if (chapter == null || targetGroup == null || chapter.getGroup() == targetGroup) return;
+        long oldGroupId = chapter.getGroup() != null ? chapter.getGroup().id : file.getDefaultChapterGroup().id;
+        file.getHistoryStack().addAndApply(file,
+                new dev.ftb.mods.ftbquests.quest.history.events.MoveChapterAcrossGroup(chapter.id, oldGroupId, targetGroup.id));
+    }
+
+    public static void serverMoveChapterWithinGroup(ServerQuestFile file, long chapterId, boolean moveUp) {
+        file.getHistoryStack().addAndApply(file,
+                new dev.ftb.mods.ftbquests.quest.history.events.MoveChapterWithinGroup(chapterId, moveUp));
+    }
+
+    public static void serverMoveChapterGroup(ServerQuestFile file, long groupId, boolean moveUp) {
+        file.getHistoryStack().addAndApply(file,
+                new dev.ftb.mods.ftbquests.quest.history.events.MoveChapterGroup(groupId, moveUp));
+    }
+
+    public static void serverModifyObject(ServerQuestFile file, QuestObjectBase obj,
+                                          java.util.function.Consumer<net.minecraft.nbt.CompoundTag> edit) {
+        var t = new net.minecraft.nbt.CompoundTag();
+        obj.writeData(t, file.holderLookup());
+        edit.accept(t);
+        dev.ftb.mods.ftbquests.quest.history.events.ModifyQuestObjects.fromEditRecords(
+                file, List.of(new dev.ftb.mods.ftbquests.quest.history.EditRecord(obj.id, obj.getObjectType(), obj.getTitle(), t))
+        ).ifPresent(m -> file.getHistoryStack().addAndApply(file, m));
+    }
+
+    public static int serverReplaceObjectText(ServerQuestFile file, QuestObjectBase obj,
+                                              Collection<String> candidateLocales,
+                                              java.util.function.Function<String, String> replacer,
+                                              boolean doTitle, boolean doSubtitle, boolean doDesc) {
+        int changedFields = 0;
+        java.util.Set<String> locales = new java.util.LinkedHashSet<>();
+        if (candidateLocales != null) {
+            for (String loc : candidateLocales) {
+                if (loc != null && !loc.isBlank()) locales.add(loc.strip());
+            }
+        }
+        locales.add(file.getFallbackLocale());
+        locales.add("en_us");
+        locales.add("zh_cn");
+        locales.add("zh_tw");
+
+        var tm = file.getTranslationManager();
+        for (String loc : locales) {
+            if (doTitle) {
+                var cur = tm.getEntry(obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.TITLE)
+                        .left().filter(s -> !s.isEmpty());
+                if (cur.isPresent()) {
+                    String next = replacer.apply(cur.get());
+                    if (!next.equals(cur.get())) {
+                        dev.ftb.mods.ftbquests.quest.history.events.UpdateTranslation.create(
+                                file, obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.TITLE,
+                                com.mojang.datafixers.util.Either.left(next)
+                        ).ifPresent(e -> file.getHistoryStack().addAndApply(file, e));
+                        changedFields++;
+                    }
+                }
+            }
+            if (obj instanceof dev.ftb.mods.ftbquests.quest.Quest) {
+                if (doSubtitle) {
+                    var cur = tm.getEntry(obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_SUBTITLE)
+                            .left().filter(s -> !s.isEmpty());
+                    if (cur.isPresent()) {
+                        String next = replacer.apply(cur.get());
+                        if (!next.equals(cur.get())) {
+                            dev.ftb.mods.ftbquests.quest.history.events.UpdateTranslation.create(
+                                    file, obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_SUBTITLE,
+                                    com.mojang.datafixers.util.Either.left(next)
+                            ).ifPresent(e -> file.getHistoryStack().addAndApply(file, e));
+                            changedFields++;
+                        }
+                    }
+                }
+                if (doDesc) {
+                    var cur = tm.getEntry(obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_DESC)
+                            .right().filter(l -> !l.isEmpty());
+                    if (cur.isPresent()) {
+                        List<String> lines = new java.util.ArrayList<>(cur.get());
+                        boolean any = false;
+                        for (int i = 0; i < lines.size(); i++) {
+                            String nl = replacer.apply(lines.get(i));
+                            if (!nl.equals(lines.get(i))) {
+                                lines.set(i, nl);
+                                any = true;
+                            }
+                        }
+                        if (any) {
+                            dev.ftb.mods.ftbquests.quest.history.events.UpdateTranslation.create(
+                                    file, obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_DESC,
+                                    com.mojang.datafixers.util.Either.right(lines)
+                            ).ifPresent(e -> file.getHistoryStack().addAndApply(file, e));
+                            changedFields++;
+                        }
+                    }
+                }
+            }
+        }
+        return changedFields;
+    }
+
     private static String uniqueChapterFilename(ServerQuestFile file, String title) {
         String base = (title == null ? "" : title).toLowerCase(java.util.Locale.ROOT)
                 .replaceAll("[^a-z0-9_]+", "_").replaceAll("^_+|_+$", "");

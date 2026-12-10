@@ -480,6 +480,7 @@ final class EditorDevTest {
                 }
         ));
         DevSelfTest.addModuleSteps(refactorAndArchiverSteps());
+        DevSelfTest.addModuleSteps(phase3DirectoryAndReplaceSteps());
     }
 
     /** Pixels inside a quest's button in the last frame that look pig-pink ({@code pink}) or zombie-green. */
@@ -769,6 +770,131 @@ final class EditorDevTest {
                             "refactor: ModArchiver split created dedicated chapter ("
                                     + chaptersBefore[0] + " -> " + allAfter.size() + ")");
                     CanvasEdit.clear();
+                    return 10;
+                });
+    }
+
+    /** Phase 3: DirectoryClipboard + DirectoryOutlinerScreen (group creation, assignment & ordering) + GlobalReplaceScreen (text & item ID replace). */
+    static List<java.util.function.IntSupplier> phase3DirectoryAndReplaceSteps() {
+        long[] targetQuestId = new long[1];
+        String[] replacedWord = new String[2];
+        dev.ftb.mods.ftbquests.quest.task.ItemTask[] targetItemTask = new dev.ftb.mods.ftbquests.quest.task.ItemTask[1];
+        String[] targetItemSwap = new String[2];
+        return List.of(
+                () -> {
+                    editMode(true);
+                    var file = ClientQuestFile.INSTANCE;
+                    var qs = DevSelfTest.questScreen();
+                    qs.openGui();
+                    Chapter c2 = file.getChapter(C2), c3 = file.getChapter(C3);
+
+                    // 1. Multi-select C2 & C3 via DirectoryClipboard and open DirectoryOutlinerScreen
+                    com.questclusters.editor.client.gui.DirectoryClipboard.clear();
+                    com.questclusters.editor.client.gui.DirectoryClipboard.toggleSelect(c2, false);
+                    com.questclusters.editor.client.gui.DirectoryClipboard.toggleSelect(c3, false);
+                    DevSelfTest.moduleCheck(com.questclusters.editor.client.gui.DirectoryClipboard.selectedCount() == 2,
+                            "phase3: DirectoryClipboard multi-selected 2 chapters in sidebar");
+
+                    var outliner = new com.questclusters.editor.client.gui.DirectoryOutlinerScreen(qs);
+                    outliner.openGui();
+                    var archiveGroup = outliner.addPendingGroup("Tech Archive", true);
+                    DevSelfTest.moduleCheck(archiveGroup.chapters.size() == 2,
+                            "phase3: DirectoryOutlinerScreen grouped 2 checked chapters into pending category");
+                    // Reorder so C3 sits above C2 inside the new group
+                    outliner.checkedChapters().clear();
+                    outliner.checkedChapters().add(C3);
+                    outliner.nudgeOrder(-2);
+                    DevSelfTest.moduleCheck(archiveGroup.chapters.get(0).id == C3 && archiveGroup.chapters.get(1).id == C2,
+                            "phase3: DirectoryOutlinerScreen reordered C3 above C2");
+                    return 20;
+                },
+                () -> {
+                    DevSelfTest.moduleShot("qc_52_directory_outliner");
+                    var outliner = com.questclusters.editor.client.gui.DirectoryOutlinerScreen.last;
+                    if (outliner != null) {
+                        outliner.applyToServer();
+                    }
+                    DevSelfTest.questScreen().openGui();
+                    return 35;
+                },
+                () -> {
+                    var file = ClientQuestFile.INSTANCE;
+                    Chapter c2 = file.getChapter(C2), c3 = file.getChapter(C3);
+                    var grp = c2.getGroup();
+                    DevSelfTest.moduleCheck(grp != null && !grp.isDefaultGroup() && grp == c3.getGroup()
+                                    && "Tech Archive".equals(grp.getTitle().getString()),
+                            "phase3: server created ChapterGroup 'Tech Archive' and moved C2 & C3 into it ("
+                                    + (grp == null ? "null" : grp.getTitle().getString()) + ")");
+                    int idx3 = grp == null ? -1 : grp.getChapters().indexOf(c3);
+                    int idx2 = grp == null ? -1 : grp.getChapters().indexOf(c2);
+                    DevSelfTest.moduleCheck(idx3 >= 0 && idx2 > idx3,
+                            "phase3: intra-group chapter ordering synced to client (" + idx3 + " < " + idx2 + ")");
+
+                    // 2. Open GlobalReplaceScreen and test live preview + Text batch replace
+                    file.forAllQuests(q -> {
+                        if (targetQuestId[0] == 0L && !q.getRawTitle().isBlank() && q.getRawTitle().length() >= 3) {
+                            targetQuestId[0] = q.id;
+                            replacedWord[0] = q.getRawTitle();
+                            replacedWord[1] = q.getRawTitle() + " [Replaced]";
+                        }
+                        for (var t : q.getTasks()) {
+                            if (targetItemTask[0] == null && t instanceof dev.ftb.mods.ftbquests.quest.task.ItemTask it
+                                    && !it.getItemStack().isEmpty()) {
+                                var rl = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(it.getItemStack().getItem());
+                                if (rl != null) {
+                                    targetItemTask[0] = it;
+                                    targetItemSwap[0] = rl.toString();
+                                    targetItemSwap[1] = "minecraft:emerald".equals(targetItemSwap[0])
+                                            ? "minecraft:diamond" : "minecraft:emerald";
+                                }
+                            }
+                        }
+                    });
+
+                    var rep = new com.questclusters.editor.client.gui.GlobalReplaceScreen(DevSelfTest.questScreen(), false);
+                    rep.openGui();
+                    if (replacedWord[0] != null) {
+                        rep.configureTextMode(true, replacedWord[0], replacedWord[1], true);
+                    }
+                    return 20;
+                },
+                () -> {
+                    var rep = com.questclusters.editor.client.gui.GlobalReplaceScreen.last;
+                    DevSelfTest.moduleCheck(rep != null && rep.totalMatches() >= 1 && rep.canExecute(),
+                            "phase3: GlobalReplaceScreen live text diff preview found matches ("
+                                    + (rep == null ? 0 : rep.totalMatches()) + ")");
+                    DevSelfTest.moduleShot("qc_51_global_replace");
+                    if (rep != null) {
+                        rep.executeReplace();
+                    }
+                    return 35;
+                },
+                () -> {
+                    Quest tq = ClientQuestFile.INSTANCE.getQuest(targetQuestId[0]);
+                    DevSelfTest.moduleCheck(tq != null && tq.getTitle().getString().contains("[Replaced]"),
+                            "phase3: GlobalReplaceScreen text batch replace updated quest title on client ("
+                                    + (tq == null ? "null" : tq.getTitle().getString()) + ")");
+
+                    // 3. Test Item ID batch replace on ItemTask
+                    var rep = com.questclusters.editor.client.gui.GlobalReplaceScreen.last;
+                    if (rep != null && targetItemTask[0] != null) {
+                        rep.configureItemMode(true, targetItemSwap[0], targetItemSwap[1]);
+                        DevSelfTest.moduleCheck(rep.totalMatches() >= 1 && rep.canExecute(),
+                                "phase3: GlobalReplaceScreen item preview matched " + targetItemSwap[0]
+                                        + " (" + rep.totalMatches() + ")");
+                        rep.executeReplace();
+                    }
+                    DevSelfTest.questScreen().openGui();
+                    return 35;
+                },
+                () -> {
+                    var it = targetItemTask[0];
+                    String actualItem = it == null || it.getItemStack().isEmpty() ? ""
+                            : String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(it.getItemStack().getItem()));
+                    DevSelfTest.moduleCheck(targetItemSwap[1] != null && targetItemSwap[1].equals(actualItem),
+                            "phase3: GlobalReplaceScreen item batch replace updated ItemTask ("
+                                    + targetItemSwap[0] + " -> " + actualItem + ")");
+                    com.questclusters.editor.client.gui.DirectoryClipboard.clear();
                     return 10;
                 });
     }

@@ -222,6 +222,116 @@ public final class Ftbq {
         return created;
     }
 
+    public static dev.ftb.mods.ftbquests.quest.ChapterGroup serverCreateChapterGroup(ServerQuestFile file, String title) {
+        long newId = file.newID();
+        var extra = new net.minecraft.nbt.CompoundTag();
+        var created = (dev.ftb.mods.ftbquests.quest.ChapterGroup) file.create(
+                newId, dev.ftb.mods.ftbquests.quest.QuestObjectType.CHAPTER_GROUP, 0L, extra);
+        var nbt = new net.minecraft.nbt.CompoundTag();
+        created.writeData(nbt);
+        if (title != null && !title.isBlank()) nbt.putString("title", title);
+        created.readData(nbt);
+        created.onCreated();
+        file.refreshIDMap();
+        file.clearCachedData();
+        file.markDirty();
+        var srv = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (srv != null) {
+            new dev.ftb.mods.ftbquests.net.CreateObjectResponseMessage(created, extra).sendToAll(srv);
+        }
+        return created;
+    }
+
+    public static void serverMoveChapterToGroup(ServerQuestFile file, dev.ftb.mods.ftbquests.quest.Chapter chapter,
+                                                dev.ftb.mods.ftbquests.quest.ChapterGroup targetGroup) {
+        if (chapter == null || targetGroup == null || chapter.getGroup() == targetGroup) return;
+        if (chapter.getGroup() != null) chapter.getGroup().removeChapter(chapter);
+        targetGroup.addChapter(chapter);
+        file.clearCachedData();
+        file.markDirty();
+        var srv = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (srv != null) {
+            new dev.ftb.mods.ftbquests.net.ChangeChapterGroupResponseMessage(chapter.id, targetGroup.id).sendToAll(srv);
+        }
+    }
+
+    public static void serverMoveChapterWithinGroup(ServerQuestFile file, long chapterId, boolean moveUp) {
+        var ch = file.getChapter(chapterId);
+        if (ch == null || ch.getGroup() == null) return;
+        if (ch.getGroup().moveChapterWithinGroup(ch, moveUp)) {
+            file.clearCachedData();
+            file.markDirty();
+            var srv = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+            if (srv != null) {
+                new dev.ftb.mods.ftbquests.net.MoveChapterResponseMessage(chapterId, moveUp).sendToAll(srv);
+            }
+        }
+    }
+
+    public static void serverMoveChapterGroup(ServerQuestFile file, long groupId, boolean moveUp) {
+        file.moveChapterGroup(groupId, moveUp);
+    }
+
+    public static void serverModifyObject(ServerQuestFile file, QuestObjectBase obj,
+                                          java.util.function.Consumer<net.minecraft.nbt.CompoundTag> edit) {
+        var t = new net.minecraft.nbt.CompoundTag();
+        obj.writeData(t);
+        edit.accept(t);
+        obj.readData(t);
+        obj.clearCachedData();
+        file.clearCachedData();
+        file.markDirty();
+        var srv = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (srv != null) {
+            new dev.ftb.mods.ftbquests.net.EditObjectResponseMessage(obj).sendToAll(srv);
+        }
+    }
+
+    public static int serverReplaceObjectText(ServerQuestFile file, QuestObjectBase obj,
+                                              Collection<String> candidateLocales,
+                                              java.util.function.Function<String, String> replacer,
+                                              boolean doTitle, boolean doSubtitle, boolean doDesc) {
+        int changed = 0;
+        if (doTitle && !obj.getRawTitle().isEmpty()) {
+            String next = replacer.apply(obj.getRawTitle());
+            if (!next.equals(obj.getRawTitle())) {
+                obj.setRawTitle(next);
+                changed++;
+            }
+        }
+        if (obj instanceof dev.ftb.mods.ftbquests.quest.Quest q) {
+            if (doSubtitle && !q.getRawSubtitle().isEmpty()) {
+                String next = replacer.apply(q.getRawSubtitle());
+                if (!next.equals(q.getRawSubtitle())) {
+                    q.setRawSubtitle(next);
+                    changed++;
+                }
+            }
+            if (doDesc) {
+                var desc = q.getRawDescription();
+                boolean any = false;
+                for (int i = 0; i < desc.size(); i++) {
+                    String nl = replacer.apply(desc.get(i));
+                    if (!nl.equals(desc.get(i))) {
+                        desc.set(i, nl);
+                        any = true;
+                    }
+                }
+                if (any) changed++;
+            }
+        }
+        if (changed > 0) {
+            obj.clearCachedData();
+            file.clearCachedData();
+            file.markDirty();
+            var srv = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+            if (srv != null) {
+                new dev.ftb.mods.ftbquests.net.EditObjectResponseMessage(obj).sendToAll(srv);
+            }
+        }
+        return changed;
+    }
+
     private static String uniqueChapterFilename(ServerQuestFile file, String title) {
         String base = (title == null ? "" : title).toLowerCase(java.util.Locale.ROOT)
                 .replaceAll("[^a-z0-9_]+", "_").replaceAll("^_+|_+$", "");

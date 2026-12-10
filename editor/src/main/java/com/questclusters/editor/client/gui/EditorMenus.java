@@ -17,6 +17,7 @@ import dev.ftb.mods.ftbquests.client.gui.SelectQuestObjectScreen;
 import dev.ftb.mods.ftbquests.client.gui.quests.QuestButton;
 import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
 import dev.ftb.mods.ftbquests.quest.Chapter;
+import dev.ftb.mods.ftbquests.quest.ChapterGroup;
 import dev.ftb.mods.ftbquests.quest.ChapterImage;
 import dev.ftb.mods.ftbquests.quest.Movable;
 import dev.ftb.mods.ftbquests.quest.Quest;
@@ -76,6 +77,20 @@ public final class EditorMenus {
             add.add(item("export_chapter", Icons.UP, () -> net.minecraft.client.Minecraft.getInstance().player.connection
                     .sendCommand("questclusters chapter export " + NodeKeys.hex(ch.id))));
             add.add(item("mod_archiver", Icons.SORT_AZ, () -> new ModArchiverScreen(screen, ch).openGui()));
+            List<Long> dirTargets = DirectoryClipboard.targetChapters(ch);
+            add.add(new ContextMenuItem(tr("directory.cut", dirTargets.size()), Icons.RIGHT,
+                    b -> DirectoryClipboard.cutChapters(dirTargets)));
+            add.add(ContextMenuItem.subMenu(tr("directory.move_to_group"), Icons.BOOK,
+                    directoryGroupTargetItems(screen, dirTargets, ch.getGroup())));
+            if (DirectoryClipboard.hasCut() && ch.getGroup() != null) {
+                long gid = ch.getGroup().isDefaultGroup() ? 0L : ch.getGroup().id;
+                add.add(new ContextMenuItem(tr("directory.paste_to_group", DirectoryClipboard.cutCount()), Icons.ACCEPT,
+                        b -> DirectoryClipboard.pasteCutIntoGroup(gid)));
+            }
+            add.add(item("directory_outliner", Icons.BOOK, () -> new DirectoryOutlinerScreen(screen).openGui()));
+            add.add(item("global_replace", Icons.REFRESH, () -> new GlobalReplaceScreen(screen, false).openGui()));
+        } else if (object instanceof ChapterGroup cg) {
+            add.addAll(groupMenuEntries(screen, cg));
         } else if (object instanceof Quest q) {
             var e = ClientEditor.book().quest(q.id);
             add.add(item("quest_background", Icons.ART, () -> EditorActions.pickImage(screen, e.boxBackground(),
@@ -396,6 +411,8 @@ public final class EditorMenus {
         add.add(item("line_presets", Icons.ART, () -> new LinePresetsScreen(screen).openGui()));
         add.add(item("layers", Icons.NOTES, LayersPanel::toggle));
         add.add(item("mod_archiver", Icons.SORT_AZ, () -> new ModArchiverScreen(screen, ch).openGui()));
+        add.add(item("directory_outliner", Icons.BOOK, () -> new DirectoryOutlinerScreen(screen).openGui()));
+        add.add(item("global_replace", Icons.REFRESH, () -> new GlobalReplaceScreen(screen, false).openGui()));
         add.add(item("book_check", Icons.BUG, () -> new BookCheckScreen(screen).openGui()));
         List<ContextMenuItem> gifs = gifItems(rl -> CanvasEdit.addGif(ch, qx, qy, rl));
         add.add(gifs.isEmpty() ? new ContextMenuItem(tr("gif.none"), Icons.ART, b -> {
@@ -447,6 +464,66 @@ public final class EditorMenus {
         menu.add(ContextMenuItem.SEPARATOR);
         menu.add(item("sidebar_background", Icons.ART, () -> EditorActions.pickImage(screen, ClientEditor.book().sidebarBackground,
                 EditorActions::setSidebar)));
+        if (DirectoryClipboard.selectedCount() > 0) {
+            List<Long> sel = DirectoryClipboard.selectedIds();
+            menu.add(new ContextMenuItem(tr("directory.new_group_selected", sel.size()), Icons.ADD,
+                    b -> DirectoryClipboard.promptNewGroupFrom(screen, sel)));
+        }
+        menu.add(item("directory_outliner", Icons.BOOK, () -> new DirectoryOutlinerScreen(screen).openGui()));
+        menu.add(item("global_replace", Icons.REFRESH, () -> new GlobalReplaceScreen(screen, false).openGui()));
+    }
+
+    public static void groupItems(List<ContextMenuItem> menu, QuestScreen screen, ChapterGroup cg) {
+        if (!canEdit() || cg == null) return;
+        List<ContextMenuItem> add = groupMenuEntries(screen, cg);
+        if (!add.isEmpty()) {
+            menu.add(ContextMenuItem.SEPARATOR);
+            menu.addAll(add);
+        }
+    }
+
+    private static List<ContextMenuItem> groupMenuEntries(QuestScreen screen, ChapterGroup cg) {
+        List<ContextMenuItem> add = new ArrayList<>();
+        long gid = cg.isDefaultGroup() ? 0L : cg.id;
+        if (DirectoryClipboard.hasCut()) {
+            add.add(new ContextMenuItem(tr("directory.paste_to_group", DirectoryClipboard.cutCount()), Icons.ACCEPT,
+                    b -> DirectoryClipboard.pasteCutIntoGroup(gid)));
+        }
+        if (DirectoryClipboard.selectedCount() > 0) {
+            List<Long> sel = DirectoryClipboard.selectedIds();
+            add.add(new ContextMenuItem(tr("directory.move_selected_here", sel.size()), Icons.RIGHT,
+                    b -> DirectoryClipboard.moveChaptersToGroup(sel, gid)));
+        }
+        if (cg.getChapters().size() >= 2) {
+            add.add(item("directory.sort_az", Icons.SORT_AZ, () -> DirectoryClipboard.sortGroupAZ(cg)));
+        }
+        add.add(item("directory_outliner", Icons.BOOK, () -> new DirectoryOutlinerScreen(screen).openGui()));
+        add.add(item("global_replace", Icons.REFRESH, () -> new GlobalReplaceScreen(screen, false).openGui()));
+        return add;
+    }
+
+    private static List<ContextMenuItem> directoryGroupTargetItems(QuestScreen screen, List<Long> chapterIds,
+                                                                   ChapterGroup currentGroup) {
+        List<ContextMenuItem> out = new ArrayList<>();
+        out.add(new ContextMenuItem(tr("directory.new_group"), Icons.ADD,
+                b -> DirectoryClipboard.promptNewGroupFrom(screen, chapterIds)));
+        if (ClientQuestFile.INSTANCE != null) {
+            List<ContextMenuItem> existing = new ArrayList<>();
+            for (ChapterGroup cg : ClientQuestFile.INSTANCE.getChapterGroups()) {
+                if (chapterIds.size() == 1 && cg == currentGroup) continue;
+                long gid = cg.isDefaultGroup() ? 0L : cg.id;
+                Component label = cg.isDefaultGroup()
+                        ? Component.translatable("quest_clusters_editor.outliner.default_group")
+                        : cg.getTitle();
+                existing.add(new ContextMenuItem(label, Icons.BOOK,
+                        b -> DirectoryClipboard.moveChaptersToGroup(chapterIds, gid)));
+            }
+            if (!existing.isEmpty()) {
+                out.add(ContextMenuItem.SEPARATOR);
+                out.addAll(existing);
+            }
+        }
+        return out;
     }
 
     static String key(Movable m) {
