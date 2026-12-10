@@ -17,6 +17,7 @@
   ],
   "client": [
     "client.AdvancementTaskClickMixin",
+    "client.BaseScreenEditorMixin",
     "client.CanvasElementClickMixin",
     "client.ChapterImageButtonEditorMixin",
     "client.ChapterImageMenuMixin",

@@ -34,6 +34,20 @@ public abstract class QuestPanelEditorMixin {
         }
     }
 
+    @Inject(method = "draw", at = @At(value = "INVOKE",
+            target = "Ldev/ftb/mods/ftbquests/client/gui/quests/QuestScreen;getQuestButtonSize()D"))
+    private void quest_clusters_editor$smartGuidesSnapOnDraw(net.minecraft.client.gui.GuiGraphics g,
+                                                             dev.ftb.mods.ftblibrary.ui.Theme theme,
+                                                             int x, int y, int w, int h, CallbackInfo ci) {
+        com.questclusters.editor.client.gui.SmartGuidesHud.snapMovingSelection((QuestPanel) (Object) this);
+    }
+
+    @Inject(method = "mousePressed", at = @At("HEAD"))
+    private void quest_clusters_editor$smartGuidesSnapOnPlace(dev.ftb.mods.ftblibrary.ui.input.MouseButton button,
+                                                              org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
+        com.questclusters.editor.client.gui.SmartGuidesHud.snapMovingSelection((QuestPanel) (Object) this);
+    }
+
     /**
      * Hidden prerequisite lines: purple in edit mode; for players drawn only if set to show on hover and an end is
      * hovered. No native line is drawn while the details panel is open (they would show through it).

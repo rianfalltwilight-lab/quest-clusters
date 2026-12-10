@@ -18,8 +18,20 @@ public interface QuestPanelAccessor {
     @Accessor("questMinY")
     double quest_clusters$getQuestMinY();
 
+    @Accessor("questMaxX")
+    double quest_clusters$getQuestMaxX();
+
+    @Accessor("questMaxY")
+    double quest_clusters$getQuestMaxY();
+
     @Accessor("mouseOverQuest")
     QuestButton quest_clusters$getMouseOverQuest();
+
+    @Accessor("questX")
+    double quest_clusters$getQuestX();
+
+    @Accessor("questY")
+    double quest_clusters$getQuestY();
 
     @Accessor("questX")
     void quest_clusters$setQuestX(double x);

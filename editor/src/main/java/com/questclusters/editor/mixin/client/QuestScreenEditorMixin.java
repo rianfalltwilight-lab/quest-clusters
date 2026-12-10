@@ -61,4 +61,25 @@ public abstract class QuestScreenEditorMixin {
             else if (!was) selected.remove(img);
         }
     }
+
+    @Inject(method = "drawForeground", at = @At("TAIL"))
+    private void quest_clusters_editor$drawStudioOverlays(GuiGraphics g, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
+        QuestScreen qs = (QuestScreen) (Object) this;
+        int mx = qs.getMouseX(), my = qs.getMouseY();
+        com.questclusters.editor.client.gui.SmartGuidesHud.renderForeground(g, qs, mx, my);
+        com.questclusters.editor.client.gui.StyleEyedropper.renderForeground(g, qs, mx, my);
+        com.questclusters.editor.client.gui.NavigatorHud.renderForeground(g, qs, mx, my);
+        com.questclusters.editor.client.gui.LayersPanel.renderForeground(g, qs, mx, my);
+    }
+
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
+    private void quest_clusters_editor$studioKeys(dev.ftb.mods.ftblibrary.ui.input.Key key,
+                                                  org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
+        QuestScreen qs = (QuestScreen) (Object) this;
+        if (com.questclusters.editor.client.gui.LayersPanel.keyPressed(qs, key)
+                || com.questclusters.editor.client.gui.NavigatorHud.keyPressed(qs, key)
+                || com.questclusters.editor.client.gui.StyleEyedropper.keyPressed(qs, key)) {
+            cir.setReturnValue(true);
+        }
+    }
 }

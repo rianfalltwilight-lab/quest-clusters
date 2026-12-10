@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 
 /** Editor payloads. E1: the server sends the whole book's editor data on login and after every change. */
 public final class EditorNetwork {
-    public static final String PROTOCOL = "1";
+    public static final String PROTOCOL = "2";
 
     public record SyncBook(CompoundTag data) implements CustomPacketPayload {
         public static final Type<SyncBook> TYPE = new Type<>(Rl.of(QuestClustersEditor.MOD_ID, "sync_book"));

@@ -28,5 +28,16 @@ public abstract class TreeViewButtonMixin {
                 new QuestTreeScreen(screen).openGui();
             }
         });
+        if (dev.ftb.mods.ftbquests.client.ClientQuestFile.INSTANCE != null
+                && dev.ftb.mods.ftbquests.client.ClientQuestFile.INSTANCE.canEdit()) {
+            self.add(new TabButton(self, Component.translatable("quest_clusters_editor.layers.button"),
+                    dev.ftb.mods.ftblibrary.icon.Icons.NOTES) {
+                @Override
+                public void onClicked(MouseButton button) {
+                    playClickSound();
+                    com.questclusters.editor.client.gui.LayersPanel.toggle();
+                }
+            });
+        }
     }
 }

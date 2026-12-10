@@ -83,6 +83,17 @@ public final class EditorMenus {
                     v -> EditorActions.editQuests("view_background", List.of(q.id), x -> x.withViewBackground(v)))));
             add.add(new ContextMenuItem(tr("scroll_paging", state(e.disableScrollPaging())), Icons.SETTINGS,
                     b -> EditorActions.editQuests("scroll_paging", List.of(q.id), x -> x.withDisableScrollPaging(!e.disableScrollPaging()))));
+            if (!screen.isViewingQuest()) {
+                add.add(item("eyedropper.sample", Icons.COLOR_RGB, () -> {
+                    StyleEyedropper.sampleQuest(q);
+                    StyleEyedropper.setActive(true);
+                }));
+                var sw = StyleEyedropper.questSwatch();
+                if (sw != null) {
+                    add.add(new ContextMenuItem(tr("eyedropper.apply", sw.sourceName()), Icons.COLOR_RGB,
+                            b -> StyleEyedropper.applyQuestSwatch(List.of(q))));
+                }
+            }
         }
         if ((object instanceof Quest || object instanceof QuestLink) && !screen.isViewingQuest() && ((Movable) object).getChapter() != null) {
             Movable m = (Movable) object;
@@ -186,6 +197,11 @@ public final class EditorMenus {
                     v -> EditorActions.editQuests("quest_background", ids, x -> x.withBoxBackground(v)))));
             add.add(item("bulk_view_background", Icons.ART, () -> EditorActions.pickImage(screen, firstView,
                     v -> EditorActions.editQuests("view_background", ids, x -> x.withViewBackground(v)))));
+            var sw = StyleEyedropper.questSwatch();
+            if (sw != null) {
+                add.add(new ContextMenuItem(tr("eyedropper.apply_bulk", sw.sourceName()), Icons.COLOR_RGB,
+                        b -> StyleEyedropper.applyQuestSwatch(quests)));
+            }
         }
         add.addAll(lineAndTransformItems(screen, sel));
         if (!add.isEmpty()) {
@@ -224,9 +240,25 @@ public final class EditorMenus {
             }
         }
         if (sel.size() >= 2) {
+            add.add(ContextMenuItem.subMenu(tr("align"), Icons.SETTINGS, alignItems(screen, sel.size())));
             add.add(ContextMenuItem.subMenu(tr("transform"), Icons.SETTINGS, transformItems(screen)));
         }
         return add;
+    }
+
+    private static List<ContextMenuItem> alignItems(QuestScreen screen, int count) {
+        List<ContextMenuItem> out = new ArrayList<>();
+        for (int i = 0; i < com.questclusters.editor.data.CanvasAlign.ACTION_KEYS.length; i++) {
+            int action = i;
+            boolean enabled = (action == com.questclusters.editor.data.CanvasAlign.DISTRIBUTE_H
+                    || action == com.questclusters.editor.data.CanvasAlign.DISTRIBUTE_V) ? count >= 3 : true;
+            Component label = Component.translatable("quest_clusters_editor.align."
+                    + com.questclusters.editor.data.CanvasAlign.ACTION_KEYS[action]);
+            out.add(new ContextMenuItem(label, Icons.SETTINGS,
+                    b -> SmartGuidesHud.performAction(screen, action, net.minecraft.client.gui.screens.Screen.hasShiftDown()))
+                    .setEnabled(enabled));
+        }
+        return out;
     }
 
     private static List<ContextMenuItem> transformItems(QuestScreen screen) {
@@ -253,7 +285,8 @@ public final class EditorMenus {
         out.add(new ContextMenuItem(check(own == null).append(tr("node_lines.default", chapterDefault)), Icons.SETTINGS,
                 b -> EditorActions.editChapter("line_preset", chapterId, c -> c.nodeLinePresets.remove(node))));
         for (var p : book.linePresets) {
-            out.add(new ContextMenuItem(check(p.id().equals(own)).append(p.name()), Icon.getIcon(p.texture()),
+            String tex = p.texture().isEmpty() ? DecorativeLinesWidget.texture().toString() : p.texture();
+            out.add(new ContextMenuItem(check(p.id().equals(own)).append(p.name()), Icon.getIcon(tex),
                     b -> EditorActions.editChapter("line_preset", chapterId, c -> c.nodeLinePresets.put(node, p.id()))));
         }
         out.add(ContextMenuItem.SEPARATOR);
@@ -302,6 +335,7 @@ public final class EditorMenus {
         add.add(item("canvas_text.add", Icons.NOTES, () -> CanvasEdit.addText(screen, ch, qx, qy)));
         add.add(item("guide_point.add", Icons.ADD, () -> CanvasEdit.addGuidePoint(ch, qx, qy)));
         add.add(item("line_presets", Icons.ART, () -> new LinePresetsScreen(screen).openGui()));
+        add.add(item("layers", Icons.NOTES, LayersPanel::toggle));
         add.add(item("book_check", Icons.BUG, () -> new BookCheckScreen(screen).openGui()));
         List<ContextMenuItem> gifs = gifItems(rl -> CanvasEdit.addGif(ch, qx, qy, rl));
         add.add(gifs.isEmpty() ? new ContextMenuItem(tr("gif.none"), Icons.ART, b -> {
@@ -315,7 +349,9 @@ public final class EditorMenus {
             add.add(new ContextMenuItem(tr("paste_many", CanvasEdit.clipboardSize()), Icons.ADD,
                     b -> CanvasEdit.paste(ch, qx, qy, true)));
         }
-        if (selected(screen).size() >= 2) {
+        int selSize = selected(screen).size();
+        if (selSize >= 2) {
+            add.add(ContextMenuItem.subMenu(tr("align"), Icons.SETTINGS, alignItems(screen, selSize)));
             add.add(ContextMenuItem.subMenu(tr("transform"), Icons.SETTINGS, transformItems(screen)));
         }
         menu.add(ContextMenuItem.SEPARATOR);

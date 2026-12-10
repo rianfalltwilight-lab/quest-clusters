@@ -132,11 +132,14 @@ final class EditorDevTest {
         DevSelfTest.addModuleSteps(treeSteps());
         DevSelfTest.addModuleSteps(perfSteps());
         DevSelfTest.addModuleSteps(zoomedLineSteps());
+        DevSelfTest.addModuleSteps(studioSuiteSteps());
         DevSelfTest.addModuleSteps(TransferDevTest.steps());
         DevSelfTest.addModuleSteps(DevSelfTest.configScreenSteps("quest_clusters_editor", "qc_37_editor_settings", () -> List.of(
                 "quest_clusters_editor.configuration.title",
                 "quest_clusters_editor.configuration.render_kill_task_entity_models",
-                "quest_clusters_editor.configuration.open_advancement_tasks")));
+                "quest_clusters_editor.configuration.open_advancement_tasks",
+                "quest_clusters_editor.configuration.smart_guides",
+                "quest_clusters_editor.configuration.navigator_minimap")));
         DevSelfTest.addModuleSteps(List.<IntSupplier>of(
                 () -> {
                     Path quests = FMLPaths.CONFIGDIR.get().resolve("ftbquests/quests");
@@ -565,6 +568,50 @@ final class EditorDevTest {
                     DevSelfTest.moduleCheck(ClientEditor.book().linePresets.isEmpty() && c.linePreset.isEmpty() && c.nodeLinePresets.isEmpty(),
                             "presets: deleting presets clears the chapter and node references");
                     return 1;
+                });
+    }
+
+    /** Bezier line routing, Eyedropper style sampling, docked Layers panel (F7) and Navigator minimap (F8). */
+    static List<java.util.function.IntSupplier> studioSuiteSteps() {
+        var bezier = new com.questclusters.editor.data.LinePreset("qcbezier", "Bezier", "",
+                0F, 0xFF00E5FF, 1.25F, com.questclusters.editor.data.LinePreset.ROUTING_BEZIER);
+        return List.of(
+                () -> {
+                    editMode(true);
+                    return 20;
+                },
+                () -> {
+                    var qs = ClientQuestFile.openGui();
+                    qs.open(ClientQuestFile.INSTANCE.getChapter(C2), false);
+                    qs.questPanel.scrollTo(0, 0.5);
+                    var p = new com.questclusters.editor.data.EditorPatch();
+                    p.presets = List.of(bezier);
+                    var c = ClientEditor.book().chapter(C2).copy();
+                    c.linePreset = bezier.id();
+                    p.chapters.put(C2, c);
+                    EditorActions.send("line_presets", p);
+                    com.questclusters.editor.client.gui.LayersPanel.setOpen(true);
+                    com.questclusters.editor.client.gui.NavigatorHud.setMinimized(false);
+                    Quest d5 = (Quest) ClientQuestFile.INSTANCE.getBase(D5);
+                    com.questclusters.editor.client.gui.StyleEyedropper.sampleQuest(d5);
+                    com.questclusters.editor.client.gui.StyleEyedropper.setActive(true);
+                    return 30;
+                },
+                () -> {
+                    DevSelfTest.moduleCheck(com.questclusters.editor.data.LinePreset.ROUTING_BEZIER.equals(DecorativeLinesWidget.lastRouting)
+                                    && DecorativeLinesWidget.lastPointCount > 4,
+                            "studio: bezier decorative line rendered as smooth curve (" + DecorativeLinesWidget.lastPointCount + " pts)");
+                    DevSelfTest.moduleCheck(com.questclusters.editor.client.gui.LayersPanel.visibleRowCount() >= 4,
+                            "studio: layers panel populated (" + com.questclusters.editor.client.gui.LayersPanel.visibleRowCount() + " rows)");
+                    DevSelfTest.moduleCheck(com.questclusters.editor.client.gui.NavigatorHud.lastRendered,
+                            "studio: navigator minimap rendered");
+                    DevSelfTest.moduleCheck(com.questclusters.editor.client.gui.StyleEyedropper.questSwatch() != null,
+                            "studio: eyedropper sampled quest appearance");
+                    DevSelfTest.moduleShot("qc_40_adobe_studio_suite");
+                    com.questclusters.editor.client.gui.StyleEyedropper.clear();
+                    com.questclusters.editor.client.gui.LayersPanel.clear();
+                    EditorActions.send("line_presets", com.questclusters.editor.client.gui.LinePresetsScreen.patch(ClientEditor.book(), List.of()));
+                    return 25;
                 });
     }
 

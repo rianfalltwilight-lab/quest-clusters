@@ -23,6 +23,10 @@ public abstract class ChapterImageButtonEditorMixin {
 
     @Inject(method = "draw", at = @At("HEAD"), cancellable = true)
     private void quest_clusters_editor$drawSpecial(GuiGraphics g, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
+        if (com.questclusters.editor.client.gui.LayersPanel.isMediaHiddenOnCanvas()) {
+            ci.cancel();
+            return;
+        }
         CanvasElement el = CanvasElement.parse(com.questclusters.platform.Ftbq.clickData(chapterImage));
         if (el == null) {
             return;
@@ -31,6 +35,14 @@ public abstract class ChapterImageButtonEditorMixin {
                 .quest_clusters$getSelectedObjects().contains(chapterImage);
         if (CanvasRender.draw(g, theme, chapterImage, el, selected, x, y, w, h)) {
             ci.cancel();
+        }
+    }
+
+    @Inject(method = "checkMouseOver", at = @At("HEAD"), cancellable = true)
+    private void quest_clusters_editor$hideMediaHover(int mouseX, int mouseY,
+                                                      org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
+        if (com.questclusters.editor.client.gui.LayersPanel.isMediaHiddenOnCanvas()) {
+            cir.setReturnValue(false);
         }
     }
 }

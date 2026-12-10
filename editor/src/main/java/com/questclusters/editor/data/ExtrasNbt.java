@@ -48,6 +48,7 @@ public final class ExtrasNbt {
             if (p.scroll() != 0F) pt.putFloat("scroll", p.scroll());
             if (p.color() != LinePreset.WHITE) pt.putString("color", String.format("#%08X", p.color()));
             if (p.width() != 1F) pt.putFloat("width", p.width());
+            if (!LinePreset.ROUTING_STRAIGHT.equals(p.routing())) pt.putString("routing", p.routing());
             l.add(pt);
         }
         return l;
@@ -70,7 +71,8 @@ public final class ExtrasNbt {
         for (int i = 0; i < l.size() && out.size() < LinePreset.MAX; i++) {
             CompoundTag pt = l.getCompound(i);
             LinePreset p = new LinePreset(pt.getString("id"), pt.getString("name"), pt.getString("texture"), pt.getFloat("scroll"),
-                    parseColor(pt.getString("color")), pt.contains("width") ? pt.getFloat("width") : 1F);
+                    parseColor(pt.getString("color")), pt.contains("width") ? pt.getFloat("width") : 1F,
+                    pt.getString("routing"));
             if (p.isValid() && out.stream().noneMatch(o -> o.id().equals(p.id()))) out.add(p);
         }
         return out;

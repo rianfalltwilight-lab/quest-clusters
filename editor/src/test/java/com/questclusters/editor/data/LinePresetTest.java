@@ -95,4 +95,41 @@ class LinePresetTest {
         assertEquals(0xFFFF0000, renamed.color(), "edits keep the look");
         assertEquals(2.5F, renamed.width());
     }
+
+    @Test
+    void routingModesAndPolylineGeometry() {
+        BookExtras b = new BookExtras();
+        b.linePresets.add(new LinePreset("r0", "Default straight", ""));
+        b.linePresets.add(new LinePreset("r1", "Bezier flow", "a:x.png", 1.5F, 0xFF00FFFF, 1.25F, LinePreset.ROUTING_BEZIER));
+        b.linePresets.add(new LinePreset("r2", "Ortho", "", 0F, LinePreset.WHITE, 1F, LinePreset.ROUTING_ORTHOGONAL));
+        b.linePresets.add(new LinePreset("r3", "Arc", "a:x.png", 0F, LinePreset.WHITE, 1F, LinePreset.ROUTING_ARC));
+
+        CompoundTag tag = ExtrasNbt.writeBook(b, CompoundTag::new);
+        assertFalse(tag.getList("line_presets", 10).getCompound(0).contains("routing"), "default straight omits routing key");
+        assertEquals("bezier", tag.getList("line_presets", 10).getCompound(1).getString("routing"));
+
+        BookExtras back = new BookExtras();
+        ExtrasNbt.readBook(tag, back);
+        assertEquals(b.linePresets, back.linePresets);
+        assertEquals(LinePreset.ROUTING_STRAIGHT, new LinePreset("rx", "Fallback", "", 0F, LinePreset.WHITE, 1F, "bogus").routing());
+
+        double chord = Math.hypot(120D, 80D);
+        for (String mode : LinePreset.ROUTINGS) {
+            double[] pts = LineRouting.buildPath(10D, 20D, 130D, 100D, mode, 0D, 0D);
+            assertTrue(pts.length >= 4 && pts.length % 2 == 0);
+            assertEquals(10D, pts[0], 1e-5);
+            assertEquals(20D, pts[1], 1e-5);
+            assertEquals(130D, pts[pts.length - 2], 1e-5);
+            assertEquals(100D, pts[pts.length - 1], 1e-5);
+            double arc = LineRouting.arcLength(pts);
+            if (LinePreset.ROUTING_STRAIGHT.equals(mode)) {
+                assertEquals(chord, arc, 1e-5);
+            } else {
+                assertTrue(pts.length >= 16, mode + " subdivides smoothly");
+                assertTrue(arc > chord + 1D, mode + " arc length exceeds straight chord");
+            }
+            double[] trimmed = LineRouting.buildPath(10D, 20D, 130D, 100D, mode, 8D, 8D);
+            assertEquals(arc - 16D, LineRouting.arcLength(trimmed), 0.25D, mode + " endpoint trim shortens arc cleanly");
+        }
+    }
 }

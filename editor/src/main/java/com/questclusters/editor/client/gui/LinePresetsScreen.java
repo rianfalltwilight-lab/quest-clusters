@@ -22,14 +22,14 @@ import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Edit mode: the quest book's decorative line presets (name + image), edited on a local copy and sent as one
- * undoable change on Accept, like FTB Quests' reward table list. Deleting a preset also clears it from chapters and
- * nodes, which then fall back to the chapter default / built-in look.
+ * Edit mode: the quest book's decorative line presets (name, image/built-in texture, routing, flow, tint & thickness),
+ * edited on a local copy and sent as one undoable change on Accept.
  */
 public final class LinePresetsScreen extends AbstractButtonListScreen {
     private final QuestScreen questScreen;
@@ -50,7 +50,7 @@ public final class LinePresetsScreen extends AbstractButtonListScreen {
                 if (presets.size() >= LinePreset.MAX) {
                     return;
                 }
-                askName("", name -> pickImage("", texture -> {
+                askName("", name -> pickImage("", true, texture -> {
                     presets.add(new LinePreset(LinePreset.newId(), name, texture));
                     changed = true;
                 }));
@@ -58,7 +58,7 @@ public final class LinePresetsScreen extends AbstractButtonListScreen {
         };
     }
 
-    /** Name first (a small text box over this screen), then the image. */
+    /** Name first (a small text box over this screen), then the image (picking "None" uses the built-in line texture). */
     private void askName(String current, java.util.function.Consumer<String> then) {
         StringConfig cfg = new StringConfig();
         cfg.setValue(current);
@@ -73,9 +73,9 @@ public final class LinePresetsScreen extends AbstractButtonListScreen {
     }
 
     /** FTB Library's image picker; comes back to this screen either way. */
-    private void pickImage(String current, java.util.function.Consumer<String> then) {
+    private void pickImage(String current, boolean allowBuiltinEmpty, java.util.function.Consumer<String> then) {
         EditorActions.pickImage(null, current, texture -> {
-            if (!texture.isEmpty()) {
+            if (allowBuiltinEmpty || !texture.isEmpty()) {
                 then.accept(texture);
                 refreshWidgets();
             }
@@ -104,7 +104,7 @@ public final class LinePresetsScreen extends AbstractButtonListScreen {
 
     @Override
     public boolean onInit() {
-        int widest = presets.stream().mapToInt(p -> getTheme().getStringWidth(p.name())).max().orElse(0);
+        int widest = presets.stream().mapToInt(p -> getTheme().getStringWidth(title(p))).max().orElse(0);
         setWidth(Math.max(getTheme().getStringWidth(getTitle()) + 110, widest + 60));
         setHeight(getGui().getScreen().getGuiScaledHeight() * 3 / 4);
         return true;
@@ -156,8 +156,20 @@ public final class LinePresetsScreen extends AbstractButtonListScreen {
     }
 
     private static Component title(LinePreset p) {
-        var t = Component.literal(p.name());
-        return p.scroll() == 0F ? t : t.append(Component.literal("  " + speed(p.scroll())).withStyle(ChatFormatting.GRAY));
+        MutableComponent t = Component.literal(p.name());
+        if (!LinePreset.ROUTING_STRAIGHT.equals(p.routing())) {
+            t.append(Component.literal("  ")
+                    .append(Component.translatable("quest_clusters_editor.line_presets.routing." + p.routing()))
+                    .withStyle(ChatFormatting.AQUA));
+        }
+        if (p.scroll() != 0F) {
+            t.append(Component.literal("  " + speed(p.scroll())).withStyle(ChatFormatting.GRAY));
+        }
+        return t;
+    }
+
+    private static Icon presetIcon(LinePreset p) {
+        return Icon.getIcon(p.texture().isEmpty() ? DecorativeLinesWidget.texture().toString() : p.texture());
     }
 
     private static String speed(float v) {
@@ -182,12 +194,12 @@ public final class LinePresetsScreen extends AbstractButtonListScreen {
         }
     }
 
-    /** One preset: its image as icon; click for rename / change image / delete. */
+    /** One preset: its image as icon; click for rename / change image / routing / flow / look / delete. */
     private class PresetButton extends SimpleTextButton {
         private final int index;
 
         PresetButton(Panel panel, int index) {
-            super(panel, title(presets.get(index)), Icon.getIcon(presets.get(index).texture()));
+            super(panel, title(presets.get(index)), presetIcon(presets.get(index)));
             this.index = index;
             setHeight(18);
         }
@@ -196,6 +208,8 @@ public final class LinePresetsScreen extends AbstractButtonListScreen {
         public void onClicked(MouseButton button) {
             playClickSound();
             LinePreset p = presets.get(index);
+            Component routingLabel = Component.translatable("quest_clusters_editor.line_presets.routing",
+                    Component.translatable("quest_clusters_editor.line_presets.routing." + p.routing()));
             getGui().openContextMenu(List.of(
                     new ContextMenuItem(Component.translatable("quest_clusters_editor.line_presets.rename"), Icons.SETTINGS,
                             b -> askName(p.name(), name -> {
@@ -204,11 +218,12 @@ public final class LinePresetsScreen extends AbstractButtonListScreen {
                                 refreshWidgets();
                             })),
                     new ContextMenuItem(Component.translatable("quest_clusters_editor.line_presets.image"), Icons.ART,
-                            b -> pickImage(p.texture(), texture -> {
+                            b -> pickImage(p.texture(), true, texture -> {
                                 presets.set(index, p.withTexture(texture));
                                 changed = true;
                             })),
                     ContextMenuItem.subMenu(Component.translatable("quest_clusters_editor.line_presets.gif"), Icons.ART, gifItems(p)),
+                    ContextMenuItem.subMenu(routingLabel, Icons.SETTINGS, routingItems(p)),
                     new ContextMenuItem(Component.translatable("quest_clusters_editor.line_presets.scroll", speed(p.scroll())), Icons.SETTINGS,
                             b -> askScroll(p)),
                     new ContextMenuItem(Component.translatable("quest_clusters_editor.line_presets.look"), Icons.COLOR_RGB,
@@ -220,8 +235,22 @@ public final class LinePresetsScreen extends AbstractButtonListScreen {
                     })));
         }
 
-        private java.util.List<ContextMenuItem> gifItems(LinePreset p) {
-            java.util.List<ContextMenuItem> out = new java.util.ArrayList<>();
+        private List<ContextMenuItem> routingItems(LinePreset p) {
+            List<ContextMenuItem> out = new ArrayList<>();
+            for (String r : LinePreset.ROUTINGS) {
+                boolean active = r.equals(p.routing());
+                out.add(new ContextMenuItem(Component.translatable("quest_clusters_editor.line_presets.routing." + r),
+                        active ? Icons.ACCEPT : Icon.empty(), b -> {
+                    presets.set(index, presets.get(index).withRouting(r));
+                    changed = true;
+                    refreshWidgets();
+                }));
+            }
+            return out;
+        }
+
+        private List<ContextMenuItem> gifItems(LinePreset p) {
+            List<ContextMenuItem> out = new ArrayList<>();
             var gifs = com.questclusters.editor.client.GifTextures.list();
             if (gifs.isEmpty()) {
                 out.add(new ContextMenuItem(Component.translatable("quest_clusters_editor.line_presets.gif.none"), Icons.ART, b -> {
