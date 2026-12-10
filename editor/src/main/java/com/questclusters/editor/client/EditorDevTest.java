@@ -610,6 +610,7 @@ final class EditorDevTest {
                     DevSelfTest.moduleShot("qc_40_adobe_studio_suite");
                     com.questclusters.editor.client.gui.StyleEyedropper.clear();
                     com.questclusters.editor.client.gui.LayersPanel.clear();
+                    com.questclusters.editor.client.gui.NavigatorHud.clear();
                     EditorActions.send("line_presets", com.questclusters.editor.client.gui.LinePresetsScreen.patch(ClientEditor.book(), List.of()));
                     return 25;
                 });

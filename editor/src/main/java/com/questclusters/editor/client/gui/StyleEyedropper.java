@@ -314,7 +314,12 @@ public final class StyleEyedropper {
         int x = Math.max(6, CanvasCoords.chapterPanelRight(qs) + 8);
         int h = 18;
         int y = qs.height - h - 16;
-        int textW = font.width(label);
+        int rightReserve = NavigatorHud.isVisible(qs) ? (NavigatorHud.isMinimized() ? 92 : 196) : 28;
+        int maxW = Math.max(120, qs.width - x - rightReserve);
+        String full = label.getString();
+        String clipped = font.plainSubstrByWidth(full, Math.max(60, maxW - 44));
+        if (clipped.length() < full.length()) clipped = clipped + "…";
+        int textW = font.width(clipped);
         int w = 22 + textW + 20;
 
         g.fill(x + 1, y + 2, x + w + 1, y + h + 2, 0x66000000);
@@ -325,7 +330,7 @@ public final class StyleEyedropper {
         g.fill(x + 5, y + 4, x + 15, y + 14, swatchColor);
         g.renderOutline(x + 5, y + 4, 10, 10, 0xCCFFFFFF);
 
-        g.drawString(font, label, x + 19, y + 5, 0xFFE8F0FA, false);
+        g.drawString(font, clipped, x + 19, y + 5, 0xFFE8F0FA, false);
 
         // Close [x] button
         int cx = x + w - 15, cy = y + 3;

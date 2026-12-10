@@ -38,8 +38,15 @@ public abstract class BaseScreenEditorMixin {
         }
     }
 
+    //? if neoforge {
     @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
+    private void quest_clusters_editor$mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY,
+                                                     CallbackInfoReturnable<Boolean> cir) {
+        double scroll = scrollY;
+    //?} else {
+    /*@Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
     private void quest_clusters_editor$mouseScrolled(double scroll, CallbackInfoReturnable<Boolean> cir) {
+    *///?}
         if ((Object) this instanceof QuestScreen qs && !qs.anyModalPanelOpen() && LayersPanel.mouseScrolled(qs, scroll)) {
             cir.setReturnValue(true);
         }

@@ -522,8 +522,9 @@ public final class DevSelfTest {
             com.questclusters.client.ClientLimits.rewardTooltip(0xBAL, tips);
             com.questclusters.client.ClientLimits.questTooltip(ClientQuestFile.INSTANCE.getQuest(0xDAL), tips);
             String all = tips.stream().map(net.minecraft.network.chat.Component::getString).toList().toString();
-            check(com.questclusters.client.ClientLimits.usedUp(0xBAL) && all.contains("2 / 2") && all.contains("3 / 3"),
-                    "limits synced to the client: used up, 2 / 2 claims, 3 / 3 completions " + all);
+            String wantComp = (limitBase + 3) + " / " + (limitBase + 3);
+            check(com.questclusters.client.ClientLimits.usedUp(0xBAL) && all.contains("2 / 2") && all.contains(wantComp),
+                    "limits synced to the client: used up, 2 / 2 claims, " + wantComp + " completions " + all);
             check(ClientQuestFile.INSTANCE.selfTeamData.isCompleted(ClientQuestFile.INSTANCE.getQuest(0xDAL)),
                     "client keeps the last round completed too");
             // leave the book as it was

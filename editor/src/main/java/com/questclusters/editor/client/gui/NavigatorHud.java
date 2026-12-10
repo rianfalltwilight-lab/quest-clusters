@@ -38,7 +38,7 @@ public final class NavigatorHud {
     private static final int EXPANDED_H = 104;
     private static final int PILL_H = 16;
 
-    private static boolean minimized;
+    private static boolean minimized = true;
     private static boolean draggingMap;
 
     private static int nx, ny, nw, nh;
@@ -60,6 +60,7 @@ public final class NavigatorHud {
     }
 
     public static void clear() {
+        minimized = true;
         draggingMap = false;
         nw = 0;
         lastRendered = false;
