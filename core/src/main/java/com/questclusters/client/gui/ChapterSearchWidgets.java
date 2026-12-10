@@ -110,10 +110,17 @@ public final class ChapterSearchWidgets {
         private final QuestSearch.Result result;
 
         ResultButton(ChapterPanel panel, QuestScreen screen, QuestSearch.Result r) {
-            super(panel, r.quest() != null ? r.quest().getTitle() : ClusterText.title(r.cluster()),
-                    r.quest() != null ? r.quest().getIcon() : ItemIcon.getItemIcon(Items.BOOKSHELF));
+            super(panel, r.quest() != null ? r.quest().getTitle() : ClusterText.title(r.cluster()), iconOf(r));
             this.screen = screen;
             this.result = r;
+        }
+
+        private static Icon iconOf(QuestSearch.Result r) {
+            if (r.quest() != null) {
+                return r.quest().getIcon();
+            }
+            Icon custom = ClusterIcon.asFtbIcon(r.cluster());
+            return custom.isEmpty() ? ItemIcon.getItemIcon(Items.BOOKSHELF) : custom;
         }
 
         @Override

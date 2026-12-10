@@ -39,7 +39,8 @@ public final class ClusterCodecs {
         public ClusterStyle decode(ByteBuf buf) {
             return new ClusterStyle(buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt(),
                     ByteBufCodecs.stringUtf8(ClusterStyle.MAX_BACKGROUND_LENGTH).decode(buf),
-                    buf.readByte(), buf.readByte(), buf.readBoolean(), buf.readBoolean());
+                    buf.readByte(), buf.readByte(), buf.readBoolean(), buf.readBoolean(),
+                    ByteBufCodecs.stringUtf8(ClusterStyle.MAX_ICON_LENGTH).decode(buf));
         }
 
         @Override
@@ -53,6 +54,7 @@ public final class ClusterCodecs {
             buf.writeByte(s.sliceBorder());
             buf.writeBoolean(s.backgroundOnFrame());
             buf.writeBoolean(s.freeBox());
+            ByteBufCodecs.stringUtf8(ClusterStyle.MAX_ICON_LENGTH).encode(buf, s.icon());
         }
     };
 

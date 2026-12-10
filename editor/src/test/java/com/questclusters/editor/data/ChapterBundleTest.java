@@ -29,11 +29,12 @@ class ChapterBundleTest {
 
     @Test
     void collectsWhatTheChapterDefinesAndUses() throws Exception {
-        CompoundTag clusters = nbt("{clusters:[{id:\"00000000000000F1\", members:[\"00000000000000D0\"]}]}");
+        CompoundTag clusters = nbt("{clusters:[{id:\"00000000000000F1\", members:[\"00000000000000D0\"], style:{icon:\"item:othermod:ruby[custom=1]\"}}]}");
         assertEquals(Set.of(0xC1L, 0xD0L, 0xD1L, 0xE0L, 0xE1L, 0xB0L, 0xA0L, 0xA1L, 0xA2L, 0xF1L),
                 ChapterBundle.definedIds(chapter(), clusters));
         assertEquals(Set.of(3888L), ChapterBundle.rewardTables(chapter()));
         assertEquals(Set.of("minecraft:dirt", "othermod:gear"), ChapterBundle.items(chapter()));
+        assertEquals(Set.of("othermod:ruby"), ChapterBundle.items(clusters));
         assertEquals(Set.of(new ChapterBundle.Image(false, "clipboard_12.png"), new ChapterBundle.Image(true, "clipboard_3.png")),
                 ChapterBundle.images(chapter()));
     }

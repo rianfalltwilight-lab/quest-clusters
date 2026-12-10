@@ -113,6 +113,26 @@ class ClusterLogicTest {
         assertEquals(QuestCluster.DEFAULT_COLOR, ClusterNbt.parseColor("nope"));
     }
 
+    @Test
+    void validatesTitleIcons() {
+        ClusterStore store = new ClusterStore();
+        FakeLookup l = lookup();
+        for (String ok : List.of("", "auto", "item:minecraft:apple",
+                "item:minecraft:potion[minecraft:potion_contents={potion:\"minecraft:healing\"}]",
+                "item:minecraft:potion{Potion:\"minecraft:healing\"}",
+                "minecraft:item/apple", "minecraft:textures/item/apple.png",
+                "quest_clusters_editor:textures/gui/example.gif",
+                "entity:minecraft:blaze[rotate]", "#FFAA00", "color:#FFAA00")) {
+            QuestCluster c = cluster(5, CH1, 1L).withStyle(ClusterStyle.DEFAULT.withIcon(ok));
+            assertEquals(Optional.empty(), ClusterValidator.validate(c, store, l), "expected valid icon: " + ok);
+        }
+        for (String bad : List.of("item:", "entity:", "bad icon!", "#12345",
+                "item:minecraft:apple\ninjected", "x".repeat(ClusterStyle.MAX_ICON_LENGTH + 1))) {
+            QuestCluster c = cluster(5, CH1, 1L).withStyle(ClusterStyle.DEFAULT.withIcon(bad));
+            assertEquals("bad_icon", key(c, store, l), "expected bad_icon for: " + bad);
+        }
+    }
+
     private static String key(QuestCluster c, ClusterStore s, MemberLookup l) {
         return ClusterValidator.validate(c, s, l).map(ValidationError::key).orElse(null);
     }

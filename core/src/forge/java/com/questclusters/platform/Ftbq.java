@@ -85,6 +85,11 @@ public final class Ftbq {
         return img.getClick();
     }
 
+    /** Registries for reading item stacks from NBT (none needed on 1.20.1). */
+    public static net.minecraft.core.HolderLookup.Provider registries(BaseQuestFile file) {
+        return null;
+    }
+
     /** The chapter's file name, e.g. "getting_started.snbt" (empty before it was saved). */
     public static Optional<String> chapterFileName(dev.ftb.mods.ftbquests.quest.Chapter chapter) {
         return chapter.getPath().map(p -> p.substring(p.lastIndexOf('/') + 1));

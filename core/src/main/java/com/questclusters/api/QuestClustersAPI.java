@@ -82,6 +82,11 @@ public final class QuestClustersAPI {
         return change(clusterId, c -> c.withDefaultExpanded(expanded), "setDefaultExpanded");
     }
 
+    /** Sets the cluster's title icon ("" clears, "auto" uses the first quest's icon, "item:..." or a texture path). */
+    public static QuestCluster setIcon(Object clusterId, String icon) {
+        return change(clusterId, c -> c.withStyle(c.style().withIcon(icon == null ? "" : icon)), "setIcon");
+    }
+
     public static boolean dissolve(Object clusterId) {
         return serverFile("dissolve") != null && ServerClusters.dissolve(id(clusterId));
     }

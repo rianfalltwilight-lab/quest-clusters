@@ -205,6 +205,14 @@ public final class BookCheck {
                 } else {
                     animation(bg, 0L, c.chapterId(), out);
                 }
+                String iconTex = iconTexture(c.style().icon());
+                if (iconTex != null) {
+                    if (!textureExists.test(iconTex)) {
+                        out.add(issue(Level.ERROR, "missing_cluster_icon", 0L, c.chapterId(), c.title(), iconTex));
+                    } else {
+                        animation(iconTex, 0L, c.chapterId(), out);
+                    }
+                }
             }
         }
         for (var e : book.chapters.entrySet()) {
@@ -245,5 +253,15 @@ public final class BookCheck {
         int q = s.indexOf('?');
         if (q >= 0) s = s.substring(0, q);
         return s.endsWith(".png") || s.contains(":block/") || s.contains(":item/") || s.endsWith(".gif") ? s : null;
+    }
+
+    /** The texture a cluster title icon draws, if it is a texture location rather than an item/entity/auto spec. */
+    private static String iconTexture(String icon) {
+        if (icon == null || icon.isEmpty() || com.questclusters.data.ClusterStyle.AUTO_ICON.equals(icon)
+                || !icon.contains(":") || icon.startsWith("item:") || icon.startsWith("entity:")
+                || icon.startsWith("color:") || icon.startsWith("#") || icon.startsWith("http")) {
+            return null;
+        }
+        return icon;
     }
 }

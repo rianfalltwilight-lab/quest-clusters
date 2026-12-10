@@ -267,5 +267,6 @@
   "quest_clusters_editor.transfer.table_kept": "奖励表 %s 已存在，保留本地版本",
   "quest_clusters_editor.transfer.group_absent": "没有章节组“%s”，章节放在分组之外",
   "quest_clusters_editor.transfer.unknown_items": "本服务器没有这些物品（请检查相关任务）：%s",
-  "quest_clusters_editor.transfer.images_absent": "服务器上没有这些粘贴图片，未打包（请从作者的 config 目录复制）：%s"
+  "quest_clusters_editor.transfer.images_absent": "服务器上没有这些粘贴图片，未打包（请从作者的 config 目录复制）：%s",
+  "quest_clusters_editor.check.missing_cluster_icon": "任务集 %s 的标题图标 %s 缺失"
 }

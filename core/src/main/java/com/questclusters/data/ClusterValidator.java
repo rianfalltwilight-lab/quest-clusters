@@ -38,6 +38,9 @@ public final class ClusterValidator {
         if (bg.length() > ClusterStyle.MAX_BACKGROUND_LENGTH || !bg.matches("([a-z0-9_.-]+:)?[a-z0-9_./-]*")) {
             return error("bad_background");
         }
+        if (!isValidIcon(c.style().icon())) {
+            return error("bad_icon");
+        }
         if (c.members().isEmpty()) {
             return error("no_members");
         }
@@ -77,6 +80,37 @@ public final class ClusterValidator {
 
     private static boolean isBoxSize(double d) {
         return Double.isFinite(d) && d >= QuestCluster.MIN_BOX_SIZE && d <= QuestCluster.MAX_BOX_SIZE;
+    }
+
+    /**
+     * Accepted icon specs: empty (none), "auto" (first quest's icon), "item:<id>" with optional /give components or
+     * NBT, "entity:<id>..." (visuals module), "#RRGGBB"/"color:...", or a resource location path.
+     */
+    public static boolean isValidIcon(String icon) {
+        if (icon == null || icon.length() > ClusterStyle.MAX_ICON_LENGTH) {
+            return false;
+        }
+        if (icon.isEmpty() || ClusterStyle.AUTO_ICON.equals(icon)) {
+            return true;
+        }
+        for (int i = 0; i < icon.length(); i++) {
+            if (icon.charAt(i) < 0x20) {
+                return false;
+            }
+        }
+        if (icon.startsWith("item:")) {
+            return icon.substring(5).stripLeading().matches("([a-z0-9_.-]+:)?[a-z0-9_./-]+([\\[{ ].*)?");
+        }
+        if (icon.startsWith("entity:")) {
+            return icon.substring(7).matches("([a-z0-9_.-]+:)?[a-z0-9_./-]+(\\[.*\\])?(\\{.*\\})?");
+        }
+        if (icon.startsWith("#")) {
+            return icon.matches("#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?");
+        }
+        if (icon.startsWith("color:")) {
+            return icon.substring(6).matches("#?[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?");
+        }
+        return icon.matches("([a-z0-9_.-]+:)?[a-z0-9_./-]+" );
     }
 
     private static Optional<ValidationError> error(String key, Object... args) {

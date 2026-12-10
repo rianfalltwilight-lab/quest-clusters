@@ -59,6 +59,7 @@ public final class ClusterNbt {
                 if (st.backgroundOnFrame()) style.putBoolean("background_on_frame", true);
             }
             if (st.freeBox()) style.putBoolean("free_box", true);
+            if (st.hasIcon()) style.putString("icon", st.icon());
             tag.put("style", style);
         }
         return tag;
@@ -136,7 +137,7 @@ public final class ClusterNbt {
         return new ClusterStyle(optColor(t, "title_color"), optColor(t, "subtitle_color"),
                 optColor(t, "border_color"), optColor(t, "frame_color"),
                 t.getString("background"), mode, t.contains("slice_border") ? t.getInt("slice_border") : 4,
-                t.getBoolean("background_on_frame"), t.getBoolean("free_box"));
+                t.getBoolean("background_on_frame"), t.getBoolean("free_box"), t.getString("icon"));
     }
 
     private static int optColor(CompoundTag t, String key) {

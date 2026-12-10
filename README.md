@@ -242,6 +242,7 @@ MQA 只有 Forge 1.20.1 版本且不开源，这里按它 CurseForge 页面写�
 - 编辑属性里的「文字框独立定位」：打开后拖动收起的文字框只移动文字框；拖动区域框或用 FTB Quests 移动任务时，文字框留在原处
 - 用 FTB Quests 自己的方式移动成员（多选移动、方向键、撤销）时，如果全部成员一起移动，文字框会跟着移动
 - 框选不会选中被收起的成员
+- 右键任务集 →「设置标题图标」：在标题左侧显示图标（文字自动改为左图右文排版，展开后的顶部标题栏与章节搜索列表也同步显示）。可直接从物品选择器选物品（含组件/NBT 变种）、从图片选择器选贴图（支持方块/物品图集贴图、`.mcmeta` 帧动画、GIF、APNG、粘贴图片），或选「使用首个任务的图标」（`auto`）；在「编辑任务集」里也可直接填 `item:<物品ID>`、贴图路径或 `entity:<实体ID>`（装了视觉模块时显示 3D 实体模型）
 - 右键任务集 →「设置背景图片…」：用 FTB Quests 的图片选择器选任意贴图，铺法可选拉伸 / 平铺 / 九宫格（边框不变形），可同时用于展开后的区域框。方块、物品贴图（选择器给出的是图集名，如 `minecraft:block/stone`）会换算成对应的贴图文件；动画贴图只显示第一帧
 
 **任务集玩法**（全部基于 FTB Quests 原生的任务、前置和奖励，不改它的进度判定）：
@@ -308,6 +309,7 @@ QuestClusters.ofMember(questId)          // 所属任务集或 null
 QuestClusters.inChapter(chapterId)       // 列表
 QuestClusters.setMembers(clusterId, [...])
 QuestClusters.setTitle(clusterId, '标题', '副标题')
+QuestClusters.setIcon(clusterId, 'item:minecraft:apple') // 也可填贴图路径、'auto' 或 ''
 QuestClusters.setDefaultExpanded(clusterId, false)
 QuestClusters.dissolve(clusterId)
 ```

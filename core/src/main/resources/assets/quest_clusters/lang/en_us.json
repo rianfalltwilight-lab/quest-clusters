@@ -201,5 +201,13 @@
   "quest_clusters.batch.stop.cannot_start": "the quest cannot start again yet (cooldown or prerequisites)",
   "quest_clusters.batch.stop.completion_limit": "completion limit reached",
   "quest_clusters.batch.stop.unclaimed": "the quest has not started over: claim the remaining rewards by hand",
-  "quest_clusters.batch.stop.used_up": "%s is used up"
+  "quest_clusters.batch.stop.used_up": "%s is used up",
+  "quest_clusters.error.bad_icon": "Invalid title icon format",
+  "quest_clusters.menu.icon": "Set title icon",
+  "quest_clusters.menu.icon.item": "Pick item…",
+  "quest_clusters.menu.icon.texture": "Pick texture…",
+  "quest_clusters.menu.icon.auto": "Use first quest's icon",
+  "quest_clusters.menu.icon.clear": "Clear icon",
+  "quest_clusters.icon": "Title icon",
+  "quest_clusters.icon.tooltip": "Shown to the left of the title. Right-click the cluster to pick an item or texture, or enter item:<id>, a texture path, entity:<id> (with visuals) or auto (first quest's icon); empty = none"
 }

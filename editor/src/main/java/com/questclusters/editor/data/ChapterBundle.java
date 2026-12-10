@@ -74,10 +74,24 @@ public final class ChapterBundle {
         return out;
     }
 
-    /** Item ids of tasks, rewards and table entries ("item" as an id string or as a stack compound). */
+    /** Item ids of tasks, rewards, table entries and cluster item icons. */
     public static Set<String> items(Tag tag) {
         Set<String> out = new LinkedHashSet<>();
         walk(tag, "", (key, t) -> {
+            if (key.equals("icon") && t instanceof StringTag st && st.getAsString().startsWith("item:")) {
+                String body = st.getAsString().substring(5).strip();
+                int cut = body.length();
+                for (int i = 0; i < body.length(); i++) {
+                    char c = body.charAt(i);
+                    if (c == ' ' || c == '[' || c == '{') {
+                        cut = i;
+                        break;
+                    }
+                }
+                String item = body.substring(0, cut);
+                if (item.indexOf(':') > 0) out.add(item);
+                return;
+            }
             if (!key.equals("item")) return;
             String id = t instanceof CompoundTag c ? c.getString("id") : t instanceof StringTag ? t.getAsString() : "";
             for (String word : id.split(" ")) {

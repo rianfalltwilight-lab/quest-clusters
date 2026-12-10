@@ -28,9 +28,15 @@ class ClusterNbtTest {
 
     @Test
     void styleRoundTrip() {
-        QuestCluster c = new QuestCluster(0x1L, 0x55L, "&6Gold", "{\"text\":\"x\"}", 0xFF112233, true, 0, 0, 3, 1, List.of(7L),
-                new ClusterStyle(0xFF00FF00, 0, 0xFFFF0000, 0));
+        ClusterStyle st = new ClusterStyle(0xFF00FF00, 0, 0xFFFF0000, 0)
+                .withIcon("item:minecraft:apple");
+        QuestCluster c = new QuestCluster(0x1L, 0x55L, "&6Gold", "{\"text\":\"x\"}", 0xFF112233, true, 0, 0, 3, 1, List.of(7L), st);
         assertEquals(List.of(c), ClusterNbt.readChapterFile(ClusterNbt.writeChapterFile(0x55L, List.of(c))));
+
+        io.netty.buffer.ByteBuf buf = io.netty.buffer.Unpooled.buffer();
+        ClusterCodecs.CLUSTER.encode(buf, c);
+        assertEquals(c, ClusterCodecs.CLUSTER.decode(buf));
+
         QuestCluster plain = c.withStyle(ClusterStyle.DEFAULT);
         assertEquals(false, ClusterNbt.write(plain).contains("style"), "default style is not written");
     }

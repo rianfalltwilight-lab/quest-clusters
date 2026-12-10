@@ -1230,7 +1230,38 @@ public final class DevSelfTest {
             shot("qc_9_colours");
             return 5;
         });
+        // 6) title icon: item, texture, auto, right-click menu, collapsed + expanded rendering
         STEPS.add(() -> {
+            boolean hasMenu = ClusterEditor.clusterMenu(screen, cluster()).stream()
+                    .anyMatch(i -> i.getTitle().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t
+                            && t.getKey().equals("quest_clusters.menu.icon"));
+            check(hasMenu, "cluster menu has title icon entry");
+            ClusterEditor.setIcon(cluster(), "item:minecraft:apple");
+            ClusterViewState.setExpanded(cluster(), false);
+            screen.questPanel.scrollTo(cluster().x(), cluster().y() + 1.5);
+            return 20;
+        });
+        STEPS.add(waitFrames(2));
+        STEPS.add(() -> {
+            check("item:minecraft:apple".equals(cluster().style().icon()), "item title icon saved and synced");
+            check(com.questclusters.client.gui.ClusterIcon.hasDrawable(cluster()), "item title icon resolves as drawable");
+            check(com.questclusters.client.gui.ClusterIcon.currentItemStack(cluster()).is(net.minecraft.world.item.Items.APPLE),
+                    "item title icon parses back to apple stack");
+            shot("qc_14_title_icon_item");
+            ClusterEditor.setIcon(cluster(), com.questclusters.data.ClusterStyle.AUTO_ICON);
+            ClusterViewState.setExpanded(cluster(), true);
+            return 20;
+        });
+        STEPS.add(waitFrames(2));
+        STEPS.add(() -> {
+            check(cluster().style().isAutoIcon() && com.questclusters.client.gui.ClusterIcon.hasDrawable(cluster()),
+                    "auto title icon resolves from first member quest");
+            ClusterEditor.setIcon(cluster(), "");
+            return 20;
+        });
+        STEPS.add(() -> {
+            check(!cluster().style().hasIcon() && !com.questclusters.client.gui.ClusterIcon.hasDrawable(cluster()),
+                    "clearing title icon restores default layout");
             ClusterEditor.openEditor(screen, cluster());
             return 15;
         });

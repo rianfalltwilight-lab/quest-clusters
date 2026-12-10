@@ -267,5 +267,6 @@
   "quest_clusters_editor.transfer.table_kept": "Reward table %s is already here and was left as it is",
   "quest_clusters_editor.transfer.group_absent": "Chapter group \"%s\" is not here: the chapter was put outside any group",
   "quest_clusters_editor.transfer.unknown_items": "Items not registered here (fix these quests): %s",
-  "quest_clusters_editor.transfer.images_absent": "Pasted images not on the server and not packed (copy them from the author's config folder): %s"
+  "quest_clusters_editor.transfer.images_absent": "Pasted images not on the server and not packed (copy them from the author's config folder): %s",
+  "quest_clusters_editor.check.missing_cluster_icon": "Title icon %2$s of cluster %1$s is missing"
 }

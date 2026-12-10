@@ -128,6 +128,12 @@ public final class ClusterFrameWidget extends ClusterWidgetBase {
 
         float tx = x + 3;
         float avail = w - headerH - 6;
+        if (ClusterIcon.hasDrawable(cluster) && w > headerH * 2 + 8) {
+            int iconS = Math.max(6, headerH - 2);
+            ClusterIcon.draw(g, cluster, x + 3, y + (headerH - iconS) / 2, iconS, a);
+            tx += iconS + 3;
+            avail -= iconS + 3;
+        }
         // title left-aligned-ish: centre it within the strip minus the collapse glyph
         ClusterRender.centredText(g, ClusterText.title(cluster), tx + avail / 2F, y + headerH / 2F,
                 headerH * 0.8F, avail, cluster.style().titleOr());

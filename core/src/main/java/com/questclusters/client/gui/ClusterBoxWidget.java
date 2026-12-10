@@ -138,31 +138,71 @@ public final class ClusterBoxWidget extends ClusterWidgetBase {
             g.fill(x, y, x + w, y + h, ClusterRender.withAlpha(0xFFFFFF, (int) (CqaCompat.hoverGlowAlpha() * 0.5F * hv)));
         }
 
-        // layout: title row on top; bottom row = subtitle (left part) + progress (right part)
+        // layout: with a title icon, left icon + left-aligned title & subtitle/progress on the right;
+        // without an icon, centred title row on top and subtitle + progress on the bottom row
         boolean hasSub = !cluster.subtitle().isEmpty();
         boolean showProgress = s.visible() > 0;
         boolean twoRows = hasSub || showProgress;
         float pad = t + 2;
         float innerW = w - pad * 2;
-        float titleH = Math.min(h * (twoRows ? 0.40F : 0.55F), 18F);
-        float titleY = twoRows ? y + h * 0.38F : y + h / 2F;
-        ClusterRender.centredText(g, ClusterText.title(cluster), x + w / 2F, titleY, titleH, innerW, cluster.style().titleOr());
-
-        if (twoRows) {
-            float rowH = Math.min(h * 0.24F, 10F);
-            float rowY = y + h * 0.74F;
-            float progressW = showProgress ? innerW * 0.28F : 0F;
-            if (hasSub) {
-                float subW = innerW - progressW - (showProgress ? 2 : 0);
-                ClusterRender.centredText(g, ClusterText.subtitle(cluster), x + pad + subW / 2F, rowY,
-                        rowH, subW, cluster.style().subtitleOr());
+        if (ClusterIcon.hasDrawable(cluster)) {
+            int bh = showProgress ? Math.max(1, t) : 0;
+            float contentTop = y + t;
+            float contentH = Math.max(2F, h - t * 2 - bh);
+            int iconSize = Math.max(4, Math.round(Math.min(contentH * 0.76F, innerW * 0.85F)));
+            float leftMargin = Math.max(pad, (contentH - iconSize) * 0.55F);
+            float gap = Math.max(3F, Math.min(iconSize * 0.24F, innerW * 0.06F));
+            float textX = x + leftMargin + iconSize + gap;
+            float textW = (x + w - pad) - textX;
+            int iconY = Math.round(contentTop + (contentH - iconSize) / 2F);
+            if (textW < Math.max(10F, iconSize * 0.45F)) {
+                ClusterIcon.draw(g, cluster, x + (w - iconSize) / 2, iconY, iconSize, alpha);
+            } else {
+                ClusterIcon.draw(g, cluster, Math.round(x + leftMargin), iconY, iconSize, alpha);
+                float titleH = Math.min(contentH * (twoRows ? 0.42F : 0.54F), 18F);
+                float titleY = contentTop + contentH * (twoRows ? 0.36F : 0.50F);
+                ClusterRender.leftText(g, ClusterText.title(cluster), textX, titleY, titleH, textW, cluster.style().titleOr());
+                if (twoRows) {
+                    float rowH = Math.min(contentH * 0.26F, 11F);
+                    float rowY = contentTop + contentH * 0.74F;
+                    Component p = showProgress ? Component.literal(s.completed() + "/" + s.visible()) : null;
+                    int pColor = s.allComplete() ? 0xFF7CFC7C : 0xFFDDDDDD;
+                    if (hasSub && showProgress) {
+                        float progressW = Math.min(textW * 0.36F, Math.max(18F, rowH * 2.8F));
+                        float subW = Math.max(4F, textW - progressW - 3F);
+                        ClusterRender.leftText(g, ClusterText.subtitle(cluster), textX, rowY, rowH, subW, cluster.style().subtitleOr());
+                        ClusterRender.rightText(g, p, x + w - pad, rowY, rowH, progressW, pColor);
+                    } else if (hasSub) {
+                        ClusterRender.leftText(g, ClusterText.subtitle(cluster), textX, rowY, rowH, textW, cluster.style().subtitleOr());
+                    } else {
+                        ClusterRender.leftText(g, p, textX, rowY, rowH, textW, pColor);
+                    }
+                }
             }
             if (showProgress) {
-                Component p = Component.literal(s.completed() + "/" + s.visible());
-                float pcx = hasSub ? x + w - pad - progressW / 2F : x + w / 2F;
-                ClusterRender.centredText(g, p, pcx, rowY, rowH, hasSub ? progressW : innerW,
-                        s.allComplete() ? 0xFF7CFC7C : 0xFFDDDDDD);
                 drawProgressBar(g, x, y, w, h, t, s);
+            }
+        } else {
+            float titleH = Math.min(h * (twoRows ? 0.40F : 0.55F), 18F);
+            float titleY = twoRows ? y + h * 0.38F : y + h / 2F;
+            ClusterRender.centredText(g, ClusterText.title(cluster), x + w / 2F, titleY, titleH, innerW, cluster.style().titleOr());
+
+            if (twoRows) {
+                float rowH = Math.min(h * 0.24F, 10F);
+                float rowY = y + h * 0.74F;
+                float progressW = showProgress ? innerW * 0.28F : 0F;
+                if (hasSub) {
+                    float subW = innerW - progressW - (showProgress ? 2 : 0);
+                    ClusterRender.centredText(g, ClusterText.subtitle(cluster), x + pad + subW / 2F, rowY,
+                            rowH, subW, cluster.style().subtitleOr());
+                }
+                if (showProgress) {
+                    Component p = Component.literal(s.completed() + "/" + s.visible());
+                    float pcx = hasSub ? x + w - pad - progressW / 2F : x + w / 2F;
+                    ClusterRender.centredText(g, p, pcx, rowY, rowH, hasSub ? progressW : innerW,
+                            s.allComplete() ? 0xFF7CFC7C : 0xFFDDDDDD);
+                    drawProgressBar(g, x, y, w, h, t, s);
+                }
             }
         }
 

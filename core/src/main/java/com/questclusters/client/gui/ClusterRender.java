@@ -38,6 +38,21 @@ final class ClusterRender {
      * {@code maxWidth}. Returns false if it would be too small to read.
      */
     static boolean centredText(GuiGraphics g, Component text, float cx, float cy, float lineHeight, float maxWidth, int color) {
+        return alignedText(g, text, cx, cy, lineHeight, maxWidth, color, 0);
+    }
+
+    /** Left-aligned text starting at {@code x} and vertically centred on {@code cy}. */
+    static boolean leftText(GuiGraphics g, Component text, float x, float cy, float lineHeight, float maxWidth, int color) {
+        return alignedText(g, text, x, cy, lineHeight, maxWidth, color, -1);
+    }
+
+    /** Right-aligned text ending at {@code rightX} and vertically centred on {@code cy}. */
+    static boolean rightText(GuiGraphics g, Component text, float rightX, float cy, float lineHeight, float maxWidth, int color) {
+        return alignedText(g, text, rightX, cy, lineHeight, maxWidth, color, 1);
+    }
+
+    private static boolean alignedText(GuiGraphics g, Component text, float anchorX, float cy, float lineHeight, float maxWidth,
+                                       int color, int align) {
         Font font = Minecraft.getInstance().font;
         int tw = font.width(text);
         if (tw == 0 || maxWidth <= 2) {
@@ -59,9 +74,10 @@ final class ClusterRender {
         }
         PoseStack ps = g.pose();
         ps.pushPose();
-        ps.translate(cx, cy, 0);
+        ps.translate(anchorX, cy, 0);
         ps.scale(scale, scale, 1F);
-        g.drawString(font, line, -tw / 2, -font.lineHeight / 2 + 1, color, false);
+        int drawX = align < 0 ? 0 : align > 0 ? -tw : -tw / 2;
+        g.drawString(font, line, drawX, -font.lineHeight / 2 + 1, color, false);
         ps.popPose();
         // drawString flushes the text buffer, which leaves blending off; widgets drawn after the cluster (FTB icons,
         // e.g. guide points of members) expect it on and would come out opaque

@@ -112,6 +112,8 @@ public final class ClusterEditor {
         menu.add(new ContextMenuItem(Component.literal("\"").append(ClusterText.title(c)).append("\""), Color4I.empty(), null).setCloseMenu(false));
         menu.add(ContextMenuItem.SEPARATOR);
         menu.add(new ContextMenuItem(tr("edit"), ThemeProperties.EDIT_ICON.get(), b -> openEditor(screen, c)));
+        dev.ftb.mods.ftblibrary.icon.Icon preview = ClusterIcon.asFtbIcon(c);
+        menu.add(ContextMenuItem.subMenu(tr("icon"), preview.isEmpty() ? Icons.ART : preview, iconMenu(screen, c)));
         menu.add(new ContextMenuItem(tr("background"), Icons.ART, b -> openBackgroundEditor(screen, c)));
         menu.add(new ContextMenuItem(ClusterViewState.isExpanded(c) ? tr("collapse") : tr("expand"), Icons.INFO,
                 b -> ClusterViewState.toggle(c)));
@@ -180,6 +182,7 @@ public final class ClusterEditor {
         int o = 0;
         group.addString("title", c.title(), v -> e[0] = e[0].withText(v, e[0].subtitle()), c.title()).setOrder(o++);
         group.addString("subtitle", c.subtitle(), v -> e[0] = e[0].withText(e[0].title(), v), "").setOrder(o++);
+        group.addString("icon", c.style().icon(), v -> e[0] = e[0].withStyle(e[0].style().withIcon(v)), "").setOrder(o++);
         group.addColor("color", Color4I.rgba(c.color()), v -> e[0] = e[0].withColor(v.rgba() | 0xFF000000),
                 Color4I.rgba(QuestCluster.DEFAULT_COLOR)).setOrder(o++);
         group.addColor("title_color", Color4I.rgba(c.style().titleOr()),
@@ -230,6 +233,58 @@ public final class ClusterEditor {
         static final dev.ftb.mods.ftblibrary.config.NameMap<BackgroundMode> NAME_MAP = dev.ftb.mods.ftblibrary.config.NameMap
                 .of(STRETCH, values()).id(m -> m.name().toLowerCase(java.util.Locale.ROOT))
                 .name(m -> Component.translatable("quest_clusters.background_mode." + m.name().toLowerCase(java.util.Locale.ROOT))).create();
+    }
+
+    /** Right click → "Set title icon…": item picker, texture picker, first quest's icon, or clear. */
+    private static List<ContextMenuItem> iconMenu(QuestScreen screen, QuestCluster c) {
+        List<ContextMenuItem> items = new ArrayList<>();
+        items.add(new ContextMenuItem(tr("icon.item"), Icons.ADD, b -> pickItemIcon(screen, c)));
+        items.add(new ContextMenuItem(tr("icon.texture"), Icons.ART, b -> pickTextureIcon(screen, c)));
+        items.add(new ContextMenuItem(tr("icon.auto"),
+                c.style().isAutoIcon() ? Icons.ACCEPT : dev.ftb.mods.ftblibrary.icon.Icon.empty(),
+                b -> setIcon(c, com.questclusters.data.ClusterStyle.AUTO_ICON)));
+        if (c.style().hasIcon()) {
+            items.add(new ContextMenuItem(tr("icon.clear"), Icons.REMOVE, b -> setIcon(c, "")));
+        }
+        return items;
+    }
+
+    public static void setIcon(QuestCluster c, String icon) {
+        QuestCluster out = c.withStyle(c.style().withIcon(icon));
+        if (!out.equals(c)) {
+            update(out);
+        }
+    }
+
+    public static void pickItemIcon(QuestScreen screen, QuestCluster c) {
+        dev.ftb.mods.ftblibrary.config.ItemStackConfig cfg = new dev.ftb.mods.ftblibrary.config.ItemStackConfig(true, true);
+        cfg.setValue(ClusterIcon.currentItemStack(c));
+        new dev.ftb.mods.ftblibrary.config.ui.resource.SelectItemStackScreen(cfg, accepted -> {
+            reopen(screen);
+            if (accepted) {
+                ClientQuestFile file = ClientQuestFile.INSTANCE;
+                setIcon(c, com.questclusters.platform.Stacks.formatItemIcon(cfg.getValue(),
+                        file == null ? null : Ftbq.registries(file)));
+            }
+        }).openGui();
+    }
+
+    public static void pickTextureIcon(QuestScreen screen, QuestCluster c) {
+        dev.ftb.mods.ftblibrary.config.ImageResourceConfig cfg = new dev.ftb.mods.ftblibrary.config.ImageResourceConfig();
+        //? if neoforge {
+        cfg.withAllowEmpty(true);
+        //?} else {
+        /*cfg.setAllowEmpty(true);
+        *///?}
+        net.minecraft.resources.ResourceLocation cur = ClusterIcon.currentTexture(c);
+        cfg.setValue(cur == null ? dev.ftb.mods.ftblibrary.config.ImageResourceConfig.NONE : cur);
+        new dev.ftb.mods.ftblibrary.config.ui.resource.SelectImageResourceScreen(cfg, accepted -> {
+            reopen(screen);
+            if (accepted) {
+                net.minecraft.resources.ResourceLocation v = cfg.getValue();
+                setIcon(c, v == null || v.equals(dev.ftb.mods.ftblibrary.config.ImageResourceConfig.NONE) ? "" : v.toString());
+            }
+        }).openGui();
     }
 
     /** Right click → "Set background image…": only the background fields. */

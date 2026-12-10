@@ -12,7 +12,7 @@ import com.questclusters.platform.ModContext;
  * Packet registration and send helpers. Handlers run on the main thread.
  */
 public final class ClusterNetwork {
-    public static final String PROTOCOL = "2";
+    public static final String PROTOCOL = "3";
 
     private ClusterNetwork() {
     }
