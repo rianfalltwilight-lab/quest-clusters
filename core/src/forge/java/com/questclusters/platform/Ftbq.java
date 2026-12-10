@@ -169,4 +169,68 @@ public final class Ftbq {
     public static void syncTeamData(ServerPlayer player, dev.ftb.mods.ftbquests.quest.TeamData td) {
         new dev.ftb.mods.ftbquests.net.SyncTeamDataMessage(td, true).sendTo(player);
     }
+
+    // ------------------------------------------------------------------ server-side object creation
+
+    public static dev.ftb.mods.ftbquests.quest.Chapter serverCreateChapter(
+            ServerQuestFile file, long groupId, String title, net.minecraft.world.item.ItemStack icon) {
+        var group = file.getBase(groupId) instanceof dev.ftb.mods.ftbquests.quest.ChapterGroup cg
+                ? cg : file.getDefaultChapterGroup();
+        String slug = uniqueChapterFilename(file, title);
+        long newId = file.newID();
+        var extra = new net.minecraft.nbt.CompoundTag();
+        extra.putLong("group", group.id);
+        var created = (dev.ftb.mods.ftbquests.quest.Chapter) file.create(
+                newId, dev.ftb.mods.ftbquests.quest.QuestObjectType.CHAPTER, group.id, extra);
+        var nbt = new net.minecraft.nbt.CompoundTag();
+        created.writeData(nbt);
+        nbt.putString("filename", slug);
+        if (title != null && !title.isBlank()) nbt.putString("title", title);
+        created.readData(nbt);
+        if (icon != null && !icon.isEmpty()) created.setRawIcon(icon.copy());
+        created.onCreated();
+        file.refreshIDMap();
+        file.clearCachedData();
+        file.markDirty();
+        var srv = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (srv != null) {
+            new dev.ftb.mods.ftbquests.net.CreateObjectResponseMessage(created, extra).sendToAll(srv);
+        }
+        return created;
+    }
+
+    public static dev.ftb.mods.ftbquests.quest.QuestLink serverCreateQuestLink(
+            ServerQuestFile file, dev.ftb.mods.ftbquests.quest.Chapter chapter, long targetQuestId, double x, double y) {
+        long newId = file.newID();
+        var extra = new net.minecraft.nbt.CompoundTag();
+        var created = (dev.ftb.mods.ftbquests.quest.QuestLink) file.create(
+                newId, dev.ftb.mods.ftbquests.quest.QuestObjectType.QUEST_LINK, chapter.id, extra);
+        var nbt = new net.minecraft.nbt.CompoundTag();
+        created.writeData(nbt);
+        nbt.putString("linked_quest", String.format("%016X", targetQuestId));
+        nbt.putDouble("x", x);
+        nbt.putDouble("y", y);
+        created.readData(nbt);
+        created.onCreated();
+        file.refreshIDMap();
+        file.clearCachedData();
+        file.markDirty();
+        var srv = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (srv != null) {
+            new dev.ftb.mods.ftbquests.net.CreateObjectResponseMessage(created, extra).sendToAll(srv);
+        }
+        return created;
+    }
+
+    private static String uniqueChapterFilename(ServerQuestFile file, String title) {
+        String base = (title == null ? "" : title).toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^a-z0-9_]+", "_").replaceAll("^_+|_+$", "");
+        if (base.isEmpty()) base = "chapter_" + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextInt(0x1000, 0xFFFF));
+        java.util.Set<String> used = new java.util.HashSet<>();
+        file.forAllChapters(ch -> used.add(ch.getFilename()));
+        if (!used.contains(base)) return base;
+        int n = 2;
+        while (used.contains(base + "_" + n)) n++;
+        return base + "_" + n;
+    }
 }

@@ -28,6 +28,7 @@ public final class EditorClient {
         com.questclusters.editor.client.gui.RouteTrackerHud.register();
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             ClientEditor.clear();
+            CanvasEdit.clear();
             com.questclusters.editor.client.gui.SmartGuidesHud.clear();
             com.questclusters.editor.client.gui.StyleEyedropper.clear();
             com.questclusters.editor.client.gui.LayersPanel.clear();

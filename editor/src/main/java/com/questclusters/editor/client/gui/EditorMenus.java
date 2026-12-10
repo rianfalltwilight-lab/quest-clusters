@@ -75,6 +75,7 @@ public final class EditorMenus {
             // the package is written on the server, so this is the server command
             add.add(item("export_chapter", Icons.UP, () -> net.minecraft.client.Minecraft.getInstance().player.connection
                     .sendCommand("questclusters chapter export " + NodeKeys.hex(ch.id))));
+            add.add(item("mod_archiver", Icons.SORT_AZ, () -> new ModArchiverScreen(screen, ch).openGui()));
         } else if (object instanceof Quest q) {
             var e = ClientEditor.book().quest(q.id);
             add.add(item("quest_background", Icons.ART, () -> EditorActions.pickImage(screen, e.boxBackground(),
@@ -99,6 +100,9 @@ public final class EditorMenus {
             Movable m = (Movable) object;
             String node = object instanceof Quest q2 ? NodeKeys.quest(q2.id) : NodeKeys.link(((QuestLink) object).id);
             add.add(ContextMenuItem.subMenu(tr("node_lines"), Icons.ART, nodeLineItems(screen, m.getChapter().id, node)));
+            add.add(item("cut.single", Icons.RIGHT, () -> CanvasEdit.cutObjects(List.of(m.getMovableID()))));
+            add.add(ContextMenuItem.subMenu(tr("move_to_chapter"), Icons.RIGHT,
+                    moveToChapterItems(screen, List.of(m.getMovableID()), m.getChapter())));
         }
         if ((object instanceof Quest || object instanceof QuestLink) && !screen.isViewingQuest()) {
             Quest targetQuest = object instanceof Quest q3 ? q3 : ((QuestLink) object).getQuest().orElse(null);
@@ -246,10 +250,53 @@ public final class EditorMenus {
             }
         }
         if (sel.size() >= 2) {
+            List<Long> selIds = sel.stream()
+                    .filter(m -> m instanceof Quest || m instanceof QuestLink || m instanceof ChapterImage)
+                    .map(Movable::getMovableID)
+                    .toList();
+            if (!selIds.isEmpty()) {
+                add.add(new ContextMenuItem(tr("cut.selection", selIds.size()), Icons.RIGHT,
+                        b -> CanvasEdit.cutObjects(selIds)));
+                if (ch != null) {
+                    add.add(ContextMenuItem.subMenu(tr("move_to_chapter"), Icons.RIGHT,
+                            moveToChapterItems(screen, selIds, ch)));
+                }
+            }
             add.add(ContextMenuItem.subMenu(tr("align"), Icons.SETTINGS, alignItems(screen, sel.size())));
+            add.add(ContextMenuItem.subMenu(tr("auto_layout"), Icons.SORT_AZ, autoLayoutItems(screen)));
             add.add(ContextMenuItem.subMenu(tr("transform"), Icons.SETTINGS, transformItems(screen)));
         }
         return add;
+    }
+
+    private static List<ContextMenuItem> autoLayoutItems(QuestScreen screen) {
+        return List.of(
+                new ContextMenuItem(Component.translatable("quest_clusters_editor.auto_layout.horizontal"), Icons.RIGHT,
+                        b -> CanvasEdit.autoLayoutSelection(screen, com.questclusters.editor.data.QuestAutoLayout.HORIZONTAL_LR)),
+                new ContextMenuItem(Component.translatable("quest_clusters_editor.auto_layout.vertical"), Icons.DOWN,
+                        b -> CanvasEdit.autoLayoutSelection(screen, com.questclusters.editor.data.QuestAutoLayout.VERTICAL_TB))
+        );
+    }
+
+    private static List<ContextMenuItem> moveToChapterItems(QuestScreen screen, List<Long> ids, Chapter current) {
+        List<ContextMenuItem> out = new ArrayList<>();
+        long groupId = current != null && current.getGroup() != null ? current.getGroup().id : 0L;
+        out.add(new ContextMenuItem(tr("move_to_chapter.new"), Icons.ADD,
+                b -> CanvasEdit.promptMoveToNewChapter(screen, ids, groupId, "")));
+        if (ClientQuestFile.INSTANCE != null) {
+            List<ContextMenuItem> existing = new ArrayList<>();
+            ClientQuestFile.INSTANCE.forAllChapters(ch -> {
+                if (ch != current) {
+                    existing.add(new ContextMenuItem(ch.getTitle(), ch.getIcon(),
+                            b -> CanvasEdit.moveToChapter(screen, ids, ch, true, -1)));
+                }
+            });
+            if (!existing.isEmpty()) {
+                out.add(ContextMenuItem.SEPARATOR);
+                out.addAll(existing);
+            }
+        }
+        return out;
     }
 
     private static List<ContextMenuItem> alignItems(QuestScreen screen, int count) {
@@ -324,6 +371,12 @@ public final class EditorMenus {
         }
         boolean ex = ClientEditor.book().excludedImages.contains(com.questclusters.platform.Ftbq.id(img));
         add.add(new ContextMenuItem(tr("box_select", state(ex)), Icons.SETTINGS, b -> EditorActions.setExcluded(List.of(com.questclusters.platform.Ftbq.id(img)), !ex)));
+        long imgId = com.questclusters.platform.Ftbq.id(img);
+        if (imgId != 0L && img.getChapter() != null) {
+            add.add(item("cut.single", Icons.RIGHT, () -> CanvasEdit.cutObjects(List.of(imgId))));
+            add.add(ContextMenuItem.subMenu(tr("move_to_chapter"), Icons.RIGHT,
+                    moveToChapterItems(screen, List.of(imgId), img.getChapter())));
+        }
         List<Movable> sel = selected(screen);
         if (sel.size() >= 2 && sel.contains(img)) add.addAll(lineAndTransformItems(screen, sel));
         // the menu starts with a title and a separator: put ours after FTB Quests' own entries
@@ -342,6 +395,7 @@ public final class EditorMenus {
         add.add(item("guide_point.add", Icons.ADD, () -> CanvasEdit.addGuidePoint(ch, qx, qy)));
         add.add(item("line_presets", Icons.ART, () -> new LinePresetsScreen(screen).openGui()));
         add.add(item("layers", Icons.NOTES, LayersPanel::toggle));
+        add.add(item("mod_archiver", Icons.SORT_AZ, () -> new ModArchiverScreen(screen, ch).openGui()));
         add.add(item("book_check", Icons.BUG, () -> new BookCheckScreen(screen).openGui()));
         List<ContextMenuItem> gifs = gifItems(rl -> CanvasEdit.addGif(ch, qx, qy, rl));
         add.add(gifs.isEmpty() ? new ContextMenuItem(tr("gif.none"), Icons.ART, b -> {
@@ -351,6 +405,10 @@ public final class EditorMenus {
             if (!videos.isEmpty()) add.add(ContextMenuItem.subMenu(tr("video.add"), Icons.ART, videos));
         }
         add.add(item("paste_image", Icons.ART, () -> com.questclusters.editor.client.paste.PasteActions.pasteOnCanvas(screen, false)));
+        if (CanvasEdit.hasCutClipboard()) {
+            add.add(new ContextMenuItem(tr("cut.paste", CanvasEdit.cutSize()), Icons.ACCEPT,
+                    b -> CanvasEdit.pasteCut(screen, ch, qx, qy, true)));
+        }
         if (CanvasEdit.hasMultiClipboard()) {
             add.add(new ContextMenuItem(tr("paste_many", CanvasEdit.clipboardSize()), Icons.ADD,
                     b -> CanvasEdit.paste(ch, qx, qy, true)));

@@ -27,7 +27,8 @@ public abstract class BaseScreenEditorMixin {
                 || LayersPanel.mousePressed(qs, button)
                 || NavigatorHud.mousePressed(qs, button)
                 || SmartGuidesHud.mousePressed(qs, button)
-                || StyleEyedropper.mousePressed(qs, button)) {
+                || StyleEyedropper.mousePressed(qs, button)
+                || com.questclusters.editor.client.CanvasEdit.mousePressedCutHud(qs, button)) {
             cir.setReturnValue(true);
         }
     }

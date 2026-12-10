@@ -479,6 +479,7 @@ final class EditorDevTest {
                     return 5;
                 }
         ));
+        DevSelfTest.addModuleSteps(refactorAndArchiverSteps());
     }
 
     /** Pixels inside a quest's button in the last frame that look pig-pink ({@code pink}) or zombie-green. */
@@ -678,6 +679,97 @@ final class EditorDevTest {
                     qs.openGui();
                     qs.open(ClientQuestFile.INSTANCE.getChapter(C2), false);
                     return 20;
+                });
+    }
+
+    /** Phase 2: @modid filtering, DAG auto-layout, lossless cross-chapter Ctrl+X cut with QuestLink portals, and Mod chapter splitter. */
+    static List<java.util.function.IntSupplier> refactorAndArchiverSteps() {
+        int[] chaptersBefore = new int[1];
+        return List.of(
+                () -> {
+                    editMode(true);
+                    // Mark D5 completed first so we can verify cross-chapter lossless cut preserves player progress!
+                    command("ftbquests change_progress @me complete 00000000000000D5");
+                    return 20;
+                },
+                () -> {
+                    var file = ClientQuestFile.INSTANCE;
+                    var qs = DevSelfTest.questScreen();
+                    qs.openGui();
+                    Chapter c2 = file.getChapter(C2);
+                    qs.open(c2, false);
+
+                    // 1. Test LayersPanel @minecraft filter & selectFilteredQuests
+                    com.questclusters.editor.client.gui.LayersPanel.setOpen(true);
+                    com.questclusters.editor.client.gui.LayersPanel.setFilter("@minecraft");
+                    int matched = com.questclusters.editor.client.gui.LayersPanel.selectFilteredQuests(qs);
+                    DevSelfTest.moduleCheck(matched >= 1,
+                            "refactor: LayersPanel @minecraft filter selected vanilla-classified quests (" + matched + ")");
+                    com.questclusters.editor.client.gui.LayersPanel.clear();
+
+                    // 2. Test topological DAG Auto-Layout on {D5, D6} (D6 depends on D5 -> D5 must sit left of D6!)
+                    Quest d5 = file.getQuest(D5), d6 = file.getQuest(D6);
+                    var sel = ((QuestScreenAccessor) qs).quest_clusters$getSelectedObjects();
+                    sel.clear();
+                    sel.add(d5);
+                    sel.add(d6);
+                    CanvasEdit.autoLayoutSelection(qs, com.questclusters.editor.data.QuestAutoLayout.HORIZONTAL_LR);
+                    return 25;
+                },
+                () -> {
+                    var file = ClientQuestFile.INSTANCE;
+                    Quest d5 = file.getQuest(D5), d6 = file.getQuest(D6);
+                    DevSelfTest.moduleCheck(d5.getX() < d6.getX() && Math.abs(d5.getY() - d6.getY()) < 0.01,
+                            "refactor: horizontal DAG auto-layout ordered D5 -> D6 ("
+                                    + d5.getX() + " -> " + d6.getX() + ")");
+
+                    // 3. Lossless cross-chapter Ctrl+X cut of D5 from C2 into C3 (D6 remains in C2 depending on D5!)
+                    DevSelfTest.moduleCheck(CanvasEdit.cutObjects(List.of(D5)) && CanvasEdit.hasCutClipboard(),
+                            "refactor: Ctrl+X staged quest D5 in lossless cut clipboard");
+                    Chapter c3 = file.getChapter(C3);
+                    DevSelfTest.moduleCheck(CanvasEdit.pasteCut(DevSelfTest.questScreen(), c3, 2.0, 2.0, true),
+                            "refactor: Ctrl+V dispatched lossless cross-chapter cut to C3");
+                    return 30;
+                },
+                () -> {
+                    var file = ClientQuestFile.INSTANCE;
+                    Quest d5 = file.getQuest(D5);
+                    Chapter c2 = file.getChapter(C2), c3 = file.getChapter(C3);
+                    DevSelfTest.moduleCheck(d5 != null && d5.getChapter() == c3,
+                            "refactor: D5 moved to C3 with original quest ID preserved");
+                    DevSelfTest.moduleCheck(d5 != null && file.selfTeamData.isCompleted(d5),
+                            "refactor: D5 team completion progress preserved across chapter cut");
+                    boolean portalInC2 = c2.getQuestLinks().stream().anyMatch(l -> l.linksTo(d5));
+                    DevSelfTest.moduleCheck(portalInC2,
+                            "refactor: cross-chapter QuestLink portal automatically left in C2 for dependent D6");
+
+                    // 4. Open ModArchiverScreen on C2, screenshot it, and split checked bucket into a dedicated chapter
+                    List<Chapter> allBefore = new ArrayList<>();
+                    file.forAllChapters(allBefore::add);
+                    chaptersBefore[0] = allBefore.size();
+                    new com.questclusters.editor.client.gui.ModArchiverScreen(DevSelfTest.questScreen(), c2).openGui();
+                    return 20;
+                },
+                () -> {
+                    var arch = com.questclusters.editor.client.gui.ModArchiverScreen.last;
+                    DevSelfTest.moduleCheck(arch != null && !arch.buckets().isEmpty(),
+                            "refactor: ModArchiverScreen classified chapter quests into Mod buckets ("
+                                    + (arch == null ? 0 : arch.buckets().size()) + ")");
+                    DevSelfTest.moduleShot("qc_50_mod_archiver");
+                    if (arch != null) {
+                        arch.sendArchive("split", 0L);
+                    }
+                    DevSelfTest.questScreen().openGui();
+                    return 35;
+                },
+                () -> {
+                    List<Chapter> allAfter = new ArrayList<>();
+                    ClientQuestFile.INSTANCE.forAllChapters(allAfter::add);
+                    DevSelfTest.moduleCheck(allAfter.size() > chaptersBefore[0],
+                            "refactor: ModArchiver split created dedicated chapter ("
+                                    + chaptersBefore[0] + " -> " + allAfter.size() + ")");
+                    CanvasEdit.clear();
+                    return 10;
                 });
     }
 

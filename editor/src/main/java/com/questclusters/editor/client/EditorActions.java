@@ -32,6 +32,12 @@ public final class EditorActions {
         }
     }
 
+    public static void send(String action, net.minecraft.nbt.CompoundTag rawPayload) {
+        if (rawPayload != null && !rawPayload.isEmpty()) {
+            Net.sendToServer(new EditorNetwork.Edit(action, rawPayload));
+        }
+    }
+
     public static void editChapter(String action, long chapterId, Consumer<ChapterExtras> edit) {
         ChapterExtras c = ClientEditor.book().chapter(chapterId).copy();
         edit.accept(c);

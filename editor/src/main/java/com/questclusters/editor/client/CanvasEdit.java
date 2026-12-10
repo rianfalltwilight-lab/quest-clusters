@@ -31,11 +31,20 @@ import java.util.UUID;
 /** Creating and editing special canvas elements; transforming and multi-copying selections. */
 public final class CanvasEdit {
     public static final String CLIPBOARD_MARKER = "<quest-clusters-multi>";
+    public static final String CUT_CLIPBOARD_MARKER = "<quest-clusters-cut>";
 
     private record ClipEntry(long id, boolean quest, double dx, double dy) {
     }
 
     private static List<ClipEntry> clipboard = List.of();
+    private static List<Long> cutClipboard = List.of();
+    private static final int[] CUT_CLOSE_BOX = new int[4];
+
+    public static void clear() {
+        clipboard = List.of();
+        cutClipboard = List.of();
+        CUT_CLOSE_BOX[2] = 0;
+    }
 
     private CanvasEdit() {
     }
@@ -216,6 +225,284 @@ public final class CanvasEdit {
         quest.get().copyToClipboard();
         SimpleToast.info(Component.translatable("ftbquests.quest.copied"), Component.literal(quest.get().getTitle().getString()));
         return true;
+    }
+
+    // ------------------------------------------------------------------ lossless cross-chapter cut & auto-layout
+
+    /** Cuts the current selection (or hovered quest/image/cluster) preserving original IDs & player progress. */
+    public static boolean cut(QuestScreen screen) {
+        if (ClientQuestFile.INSTANCE == null || !ClientQuestFile.INSTANCE.canEdit()) return false;
+        List<Long> ids = collectActionIds(screen, true);
+        if (ids.isEmpty()) return false;
+        return cutObjects(ids);
+    }
+
+    public static boolean cutObjects(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return false;
+        List<Long> clean = new ArrayList<>();
+        for (long id : ids) {
+            if (id != 0L && !clean.contains(id)) clean.add(id);
+        }
+        if (clean.isEmpty()) return false;
+        cutClipboard = List.copyOf(clean);
+        Minecraft.getInstance().keyboardHandler.setClipboard(CUT_CLIPBOARD_MARKER);
+        SimpleToast.info(tr("cut.done", cutClipboard.size()), tr("cut.hint"));
+        return true;
+    }
+
+    public static boolean hasCutClipboard() {
+        return !cutClipboard.isEmpty()
+                && CUT_CLIPBOARD_MARKER.equals(Minecraft.getInstance().keyboardHandler.getClipboard());
+    }
+
+    public static int cutSize() {
+        return hasCutClipboard() ? cutClipboard.size() : 0;
+    }
+
+    public static boolean isCutPending(long movableId) {
+        return hasCutClipboard() && cutClipboard.contains(movableId);
+    }
+
+    public static void clearCut() {
+        cutClipboard = List.of();
+        if (CUT_CLIPBOARD_MARKER.equals(Minecraft.getInstance().keyboardHandler.getClipboard())) {
+            Minecraft.getInstance().keyboardHandler.setClipboard("");
+        }
+    }
+
+    /** Losslessly moves all pending-cut objects (and full clusters / attached anchors) into {@code target} at (x, y). */
+    public static boolean pasteCut(QuestScreen screen, Chapter target, double x, double y, boolean createLinks) {
+        if (!hasCutClipboard() || target == null) return false;
+        CompoundTag req = new CompoundTag();
+        req.putLong("target_chapter", target.id);
+        req.putLongArray("ids", cutClipboard);
+        req.putDouble("anchor_x", x);
+        req.putDouble("anchor_y", y);
+        req.putBoolean("anchor_is_center", false);
+        req.putInt("auto_layout", -1);
+        req.putBoolean("create_links", createLinks);
+        req.putBoolean("include_anchors", true);
+        req.putBoolean("notify", true);
+        EditorActions.send(com.questclusters.editor.server.ChapterRefactor.ACTION_CUT_MOVE, req);
+        clearCut();
+        if (screen != null) {
+            ((QuestScreenAccessor) screen).quest_clusters$getSelectedObjects().clear();
+        }
+        return true;
+    }
+
+    /** Direct lossless migration of {@code ids} into an existing {@code target} chapter. */
+    public static void moveToChapter(QuestScreen screen, List<Long> ids, Chapter target, boolean createLinks, int autoLayout) {
+        if (ids == null || ids.isEmpty() || target == null) return;
+        double maxX = -Double.MAX_VALUE, sumY = 0D;
+        int n = 0;
+        for (Quest q : target.getQuests()) {
+            maxX = Math.max(maxX, q.getX() + q.getWidth());
+            sumY += q.getY();
+            n++;
+        }
+        double ax = target.getQuests().isEmpty() ? 0D : (Double.isFinite(maxX) ? maxX + 5.0D : 0D);
+        double ay = n > 0 ? Math.round((sumY / n) * 4D) / 4D : 0D;
+
+        CompoundTag req = new CompoundTag();
+        req.putLong("target_chapter", target.id);
+        req.putLongArray("ids", ids);
+        req.putDouble("anchor_x", ax);
+        req.putDouble("anchor_y", ay);
+        req.putBoolean("anchor_is_center", true);
+        req.putInt("auto_layout", autoLayout);
+        req.putBoolean("create_links", createLinks);
+        req.putBoolean("include_anchors", true);
+        req.putBoolean("notify", true);
+        EditorActions.send(com.questclusters.editor.server.ChapterRefactor.ACTION_CUT_MOVE, req);
+        clearCut();
+        if (screen != null) {
+            ((QuestScreenAccessor) screen).quest_clusters$getSelectedObjects().clear();
+            screen.open(target, false);
+        }
+    }
+
+    /** Opens a dialog to create a brand-new chapter and losslessly move {@code ids} into it. */
+    public static void promptMoveToNewChapter(QuestScreen screen, List<Long> ids, long defaultGroupId, String defaultIconId) {
+        if (ids == null || ids.isEmpty()) return;
+        String[] title = {""};
+        boolean[] autoLayout = {true};
+        boolean[] createLinks = {true};
+        ConfigGroup group = new ConfigGroup("quest_clusters_editor.new_chapter_move", accepted -> {
+            EditorActions.reopen(screen);
+            if (accepted && !title[0].isBlank()) {
+                CompoundTag req = new CompoundTag();
+                req.putString("new_chapter_title", title[0].strip());
+                req.putLong("new_chapter_group", defaultGroupId);
+                if (defaultIconId != null && !defaultIconId.isBlank()) {
+                    req.putString("new_chapter_icon", defaultIconId);
+                }
+                req.putLongArray("ids", ids);
+                req.putDouble("anchor_x", 0D);
+                req.putDouble("anchor_y", 0D);
+                req.putBoolean("anchor_is_center", true);
+                req.putInt("auto_layout", autoLayout[0]
+                        ? com.questclusters.editor.data.QuestAutoLayout.HORIZONTAL_LR : -1);
+                req.putBoolean("create_links", createLinks[0]);
+                req.putBoolean("include_anchors", true);
+                req.putBoolean("notify", true);
+                EditorActions.send(com.questclusters.editor.server.ChapterRefactor.ACTION_CUT_MOVE, req);
+                clearCut();
+                ((QuestScreenAccessor) screen).quest_clusters$getSelectedObjects().clear();
+            }
+        });
+        group.addString("title", title[0], v -> title[0] = v, "");
+        group.addBool("auto_layout", autoLayout[0], v -> autoLayout[0] = v, true);
+        group.addBool("create_links", createLinks[0], v -> createLinks[0] = v, true);
+        new EditConfigScreen(group).openGui();
+    }
+
+    /** Topological auto-layout of selected quests/links in the current chapter as one undoable step. */
+    public static boolean autoLayoutSelection(QuestScreen screen, int direction) {
+        if (ClientQuestFile.INSTANCE == null || !ClientQuestFile.INSTANCE.canEdit()) return false;
+        Chapter ch = ((QuestScreenAccessor) screen).quest_clusters$getSelectedChapter();
+        if (ch == null) return false;
+        List<Long> ids = new ArrayList<>();
+        for (Movable m : ((QuestScreenAccessor) screen).quest_clusters$getSelectedObjects()) {
+            if (m != null && m.getChapter() == ch && (m instanceof Quest || m instanceof QuestLink)) {
+                if (!ids.contains(m.getMovableID())) ids.add(m.getMovableID());
+            }
+        }
+        if (ids.size() < 2) {
+            toast("transform.too_few");
+            return true;
+        }
+        CompoundTag req = new CompoundTag();
+        req.putLong("target_chapter", ch.id);
+        req.putLongArray("ids", ids);
+        req.putBoolean("keep_current_center", true);
+        req.putInt("auto_layout", direction);
+        req.putBoolean("create_links", false);
+        req.putBoolean("include_anchors", false);
+        EditorActions.send(com.questclusters.editor.server.ChapterRefactor.ACTION_CUT_MOVE, req);
+        return true;
+    }
+
+    public static List<Long> collectActionIds(QuestScreen screen, boolean allowHoveredFallback) {
+        List<Long> ids = new ArrayList<>();
+        for (Movable m : ((QuestScreenAccessor) screen).quest_clusters$getSelectedObjects()) {
+            if (m instanceof Quest || m instanceof QuestLink || m instanceof ChapterImage) {
+                long id = m.getMovableID();
+                if (id != 0L && !ids.contains(id)) ids.add(id);
+            }
+        }
+        if (!ids.isEmpty() || !allowHoveredFallback) return ids;
+        for (dev.ftb.mods.ftblibrary.ui.Widget w : screen.questPanel.getWidgets()) {
+            if (w instanceof dev.ftb.mods.ftbquests.client.gui.quests.QuestPositionableButton pb
+                    && w.shouldDraw() && w.isMouseOver()) {
+                long id = pb.moveAndDeleteFocus().getMovableID();
+                if (id != 0L) ids.add(id);
+                return ids;
+            }
+            if (w instanceof com.questclusters.client.gui.ClusterBoxWidget cb && w.shouldDraw() && w.isMouseOver()) {
+                com.questclusters.client.ClientClusters.store().get(cb.clusterId())
+                        .ifPresent(c -> ids.addAll(c.members()));
+                return ids;
+            }
+        }
+        return ids;
+    }
+
+    public static void renderCutForeground(net.minecraft.client.gui.GuiGraphics g, QuestScreen qs, int mouseX, int mouseY) {
+        CUT_CLOSE_BOX[2] = 0;
+        if (!hasCutClipboard() || ClientQuestFile.INSTANCE == null || !ClientQuestFile.INSTANCE.canEdit()
+                || qs.isViewingQuest() || qs.anyModalPanelOpen()) {
+            return;
+        }
+
+        // 1. Highlight pending-cut widgets on the active canvas
+        var panel = qs.questPanel;
+        int px0 = com.questclusters.editor.client.gui.CanvasCoords.panelScreenX(panel);
+        int py0 = com.questclusters.editor.client.gui.CanvasCoords.panelScreenY(panel);
+        g.pose().pushPose();
+        g.pose().translate(0F, 0F, 385F);
+        g.enableScissor(px0, py0, px0 + panel.width, py0 + panel.height);
+        for (var w : panel.getWidgets()) {
+            if (w instanceof dev.ftb.mods.ftbquests.client.gui.quests.QuestPositionableButton pb
+                    && w.shouldDraw() && cutClipboard.contains(pb.moveAndDeleteFocus().getMovableID())) {
+                int wx = px0 - (int) panel.getScrollX() + w.posX;
+                int wy = py0 - (int) panel.getScrollY() + w.posY;
+                g.renderOutline(wx - 2, wy - 2, w.width + 4, w.height + 4, 0xFFFFB830);
+            }
+        }
+        g.disableScissor();
+
+        // 2. Bottom-left pending-cut status chip
+        var font = Minecraft.getInstance().font;
+        int x = Math.max(6, com.questclusters.editor.client.gui.CanvasCoords.chapterPanelRight(qs) + 8);
+        int h = 18;
+        int yOffset = com.questclusters.editor.client.gui.StyleEyedropper.isActive() ? 38 : 16;
+        int y = qs.height - h - yOffset;
+        int rightReserve = com.questclusters.editor.client.gui.NavigatorHud.isVisible(qs)
+                ? (com.questclusters.editor.client.gui.NavigatorHud.isMinimized() ? 92 : 196) : 28;
+        int maxW = Math.max(120, qs.width - x - rightReserve);
+
+        String full = tr("cut.hud", cutClipboard.size()).getString();
+        String clipped = font.plainSubstrByWidth(full, Math.max(60, maxW - 30));
+        if (clipped.length() < full.length()) clipped += "…";
+        int w = font.width(clipped) + 26;
+
+        g.fill(x + 1, y + 2, x + w + 1, y + h + 2, 0x66000000);
+        g.fill(x, y, x + w, y + h, 0xEE1A1712);
+        g.renderOutline(x, y, w, h, 0xCCFFB830);
+        g.drawString(font, clipped, x + 6, y + 5, 0xFFFFE29A, false);
+
+        int cx = x + w - 15, cy = y + 3;
+        CUT_CLOSE_BOX[0] = cx;
+        CUT_CLOSE_BOX[1] = cy;
+        CUT_CLOSE_BOX[2] = 12;
+        CUT_CLOSE_BOX[3] = 12;
+        boolean hov = mouseX >= cx && mouseX < cx + 12 && mouseY >= cy && mouseY < cy + 12;
+        if (hov) g.fill(cx, cy, cx + 12, cy + 12, 0x55FF4D4D);
+        g.drawCenteredString(font, "×", cx + 6, cy + 2, hov ? 0xFFFFFFFF : 0xFFB8A88A);
+        g.pose().popPose();
+    }
+
+    public static boolean mousePressedCutHud(QuestScreen qs, dev.ftb.mods.ftblibrary.ui.input.MouseButton button) {
+        if (!hasCutClipboard() || CUT_CLOSE_BOX[2] <= 0 || !button.isLeft()) return false;
+        int mx = qs.getMouseX(), my = qs.getMouseY();
+        if (mx >= CUT_CLOSE_BOX[0] && mx < CUT_CLOSE_BOX[0] + CUT_CLOSE_BOX[2]
+                && my >= CUT_CLOSE_BOX[1] && my < CUT_CLOSE_BOX[1] + CUT_CLOSE_BOX[3]) {
+            clearCut();
+            return true;
+        }
+        return false;
+    }
+
+    public static boolean keyPressedCut(QuestScreen qs, dev.ftb.mods.ftblibrary.ui.input.Key key) {
+        if (ClientQuestFile.INSTANCE == null || !ClientQuestFile.INSTANCE.canEdit()
+                || qs.isViewingQuest() || qs.anyModalPanelOpen()) {
+            return false;
+        }
+        var cp = ((QuestScreenAccessor) qs).quest_clusters$getChapterPanel();
+        if (com.questclusters.editor.client.gui.LayersPanel.isSearchFocused()
+                || (cp != null && com.questclusters.client.gui.ChapterSearchWidgets.isSearchFocused(cp))) {
+            return false;
+        }
+        if (key.is(org.lwjgl.glfw.GLFW.GLFW_KEY_X)
+                && net.minecraft.client.gui.screens.Screen.hasControlDown()
+                && !net.minecraft.client.gui.screens.Screen.hasShiftDown()
+                && !net.minecraft.client.gui.screens.Screen.hasAltDown()) {
+            return cut(qs);
+        }
+        if (key.is(org.lwjgl.glfw.GLFW.GLFW_KEY_V)
+                && net.minecraft.client.gui.screens.Screen.hasControlDown()
+                && !net.minecraft.client.gui.screens.Screen.hasShiftDown()
+                && hasCutClipboard()) {
+            Chapter ch = ((QuestScreenAccessor) qs).quest_clusters$getSelectedChapter();
+            var xy = ((QuestScreenAccessor) qs).quest_clusters$invokeGetSnappedXY();
+            return pasteCut(qs, ch, xy.getFirst(), xy.getSecond(), true);
+        }
+        if (key.is(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) && hasCutClipboard()) {
+            clearCut();
+            return true;
+        }
+        return false;
     }
 
     private static void toast(String key) {

@@ -89,6 +89,13 @@ public abstract class QuestScreenMenuMixin {
     private void quest_clusters_editor$paste(boolean withDeps, CallbackInfoReturnable<Boolean> cir) {
         Chapter chapter = ((QuestScreenAccessor) this).quest_clusters$getSelectedChapter();
     *///?}
+        if (CanvasEdit.hasCutClipboard()) {
+            var xy = ((QuestScreenAccessor) this).quest_clusters$invokeGetSnappedXY();
+            if (CanvasEdit.pasteCut((QuestScreen) (Object) this, chapter, xy.getFirst(), xy.getSecond(), true)) {
+                cir.setReturnValue(true);
+                return;
+            }
+        }
         if (CanvasEdit.hasMultiClipboard()) {
             var xy = ((QuestScreenAccessor) this).quest_clusters$invokeGetSnappedXY();
             if (CanvasEdit.paste(chapter, xy.getFirst(), xy.getSecond(), withDeps)) {

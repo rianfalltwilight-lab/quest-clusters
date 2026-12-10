@@ -46,7 +46,8 @@ public final class SmartGuidesHud {
     private static CanvasAlign.SnapResult activeGuides = CanvasAlign.SnapResult.EMPTY;
     private static long flashUntilMs;
     private static int barX, barY, barW, barH;
-    private static final int[][] BTN_RECTS = new int[9][4];
+    private static final int BTN_COUNT = 11;
+    private static final int[][] BTN_RECTS = new int[BTN_COUNT][4];
 
     /** Self-test inspection counter: number of guide lines active in the most recent evaluation. */
     public static int lastGuideCount;
@@ -202,14 +203,22 @@ public final class SmartGuidesHud {
 
         Chapter chapter = ((QuestScreenAccessor) qs).quest_clusters$getSelectedChapter();
         int count = selectedInChapter(qs, chapter).size();
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < BTN_COUNT; i++) {
             int[] r = BTN_RECTS[i];
             if (mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3]) {
                 boolean enabled = (i == CanvasAlign.DISTRIBUTE_H || i == CanvasAlign.DISTRIBUTE_V) ? count >= 3 : count >= 2;
                 if (enabled) {
                     Minecraft.getInstance().getSoundManager().play(
                             SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.1F));
-                    performAction(qs, i, Screen.hasShiftDown());
+                    if (i == 9) {
+                        com.questclusters.editor.client.CanvasEdit.autoLayoutSelection(
+                                qs, com.questclusters.editor.data.QuestAutoLayout.HORIZONTAL_LR);
+                    } else if (i == 10) {
+                        com.questclusters.editor.client.CanvasEdit.autoLayoutSelection(
+                                qs, com.questclusters.editor.data.QuestAutoLayout.VERTICAL_TB);
+                    } else {
+                        performAction(qs, i, Screen.hasShiftDown());
+                    }
                 }
                 return true;
             }
@@ -302,8 +311,8 @@ public final class SmartGuidesHud {
     private static void drawAlignToolbar(GuiGraphics g, QuestScreen qs, int selCount, int mouseX, int mouseY) {
         Font font = Minecraft.getInstance().font;
         int btnS = 16, gap = 2, sepSpace = 7;
-        // 3 horiz align + sep + 3 vert align + sep + 3 distribute/grid
-        int totalW = 8 + 9 * btnS + 6 * gap + 2 * sepSpace;
+        // 3 horiz align + sep + 3 vert align + sep + 3 distribute/grid + sep + 2 DAG auto-layout
+        int totalW = 8 + BTN_COUNT * btnS + 7 * gap + 3 * sepSpace;
         int totalH = 22;
 
         int leftBound = Math.max(4, CanvasCoords.chapterPanelRight(qs) + 6);
@@ -325,8 +334,8 @@ public final class SmartGuidesHud {
         int bx = barX + 4;
         int by = barY + 3;
         int hovered = -1;
-        for (int i = 0; i < 9; i++) {
-            if (i == 3 || i == 6) {
+        for (int i = 0; i < BTN_COUNT; i++) {
+            if (i == 3 || i == 6 || i == 9) {
                 g.fill(bx + 2, barY + 4, bx + 3, barY + barH - 4, 0x33FFFFFF);
                 bx += sepSpace;
             }
@@ -349,7 +358,10 @@ public final class SmartGuidesHud {
 
         if (hovered >= 0) {
             boolean enabled = (hovered == CanvasAlign.DISTRIBUTE_H || hovered == CanvasAlign.DISTRIBUTE_V) ? selCount >= 3 : true;
-            Component tip = Component.translatable("quest_clusters_editor.align." + CanvasAlign.ACTION_KEYS[hovered]);
+            String tipKey = hovered == 9 ? "quest_clusters_editor.auto_layout.horizontal"
+                    : hovered == 10 ? "quest_clusters_editor.auto_layout.vertical"
+                    : "quest_clusters_editor.align." + CanvasAlign.ACTION_KEYS[hovered];
+            Component tip = Component.translatable(tipKey);
             if (!enabled) {
                 tip = tip.copy().append(Component.literal(" "))
                         .append(Component.translatable("quest_clusters_editor.align.need_three"));
@@ -411,6 +423,22 @@ public final class SmartGuidesHud {
                 g.renderOutline(x, y, 10, 10, c);
                 g.fill(x + 5, y + 1, x + 6, y + 9, c);
                 g.fill(x + 1, y + 5, x + 9, y + 6, c);
+            }
+            case 9 -> {
+                // Horizontal DAG tree glyph (root on left -> 2 branches on right)
+                g.fill(x, y + 4, x + 3, y + 7, c);
+                g.fill(x + 3, y + 5, x + 6, y + 6, c);
+                g.fill(x + 5, y + 2, x + 6, y + 9, c);
+                g.fill(x + 7, y + 1, x + 10, y + 4, c);
+                g.fill(x + 7, y + 7, x + 10, y + 10, c);
+            }
+            case 10 -> {
+                // Vertical DAG tree glyph (root on top -> 2 branches on bottom)
+                g.fill(x + 4, y, x + 7, y + 3, c);
+                g.fill(x + 5, y + 3, x + 6, y + 6, c);
+                g.fill(x + 2, y + 5, x + 9, y + 6, c);
+                g.fill(x + 1, y + 7, x + 4, y + 10, c);
+                g.fill(x + 7, y + 7, x + 10, y + 10, c);
             }
             default -> {
             }

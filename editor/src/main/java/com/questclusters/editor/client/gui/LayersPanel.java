@@ -66,6 +66,7 @@ public final class LayersPanel {
     private static final int[] CLOSE_BOX = new int[4];
     private static final int[] SEARCH_BOX = new int[4];
     private static final int[] CLEAR_SEARCH_BOX = new int[4];
+    private static final int[] SELECT_ALL_BOX = new int[4];
 
     private sealed interface Row {
         record Section(int group, String titleKey, int count, boolean expanded, boolean hasEye, boolean eyeOn) implements Row {
@@ -115,6 +116,30 @@ public final class LayersPanel {
         return open && searchFocused;
     }
 
+    public static void setFilter(String text) {
+        filter = text == null ? "" : text;
+        scrollRow = 0;
+    }
+
+    /** Selects every quest/link currently matching the active filter on {@code qs}. */
+    public static int selectFilteredQuests(QuestScreen qs) {
+        Chapter ch = ((QuestScreenAccessor) qs).quest_clusters$getSelectedChapter();
+        rebuildRows(ch);
+        var sel = ((QuestScreenAccessor) qs).quest_clusters$getSelectedObjects();
+        sel.clear();
+        int count = 0;
+        for (Row r : VISIBLE_ROWS) {
+            if (r instanceof Row.QuestRow qr) {
+                if (qr.movable() instanceof Quest q) com.questclusters.client.gui.ClusterWidgets.reveal(q);
+                if (!sel.contains(qr.movable())) {
+                    sel.add(qr.movable());
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
     /** True while the author has clicked the media section's eye icon in edit mode to hide images on canvas. */
     public static boolean isMediaHiddenOnCanvas() {
         return hideMedia && ClientQuestFile.INSTANCE != null && ClientQuestFile.INSTANCE.canEdit();
@@ -146,7 +171,7 @@ public final class LayersPanel {
 
     public static void renderForeground(GuiGraphics g, QuestScreen qs, int mouseX, int mouseY) {
         pw = 0;
-        CLOSE_BOX[2] = SEARCH_BOX[2] = CLEAR_SEARCH_BOX[2] = 0;
+        CLOSE_BOX[2] = SEARCH_BOX[2] = CLEAR_SEARCH_BOX[2] = SELECT_ALL_BOX[2] = 0;
         if (!isVisible(qs)) {
             searchFocused = false;
             return;
@@ -184,8 +209,10 @@ public final class LayersPanel {
         if (hoverClose) g.fill(cx, cy, cx + 12, cy + 12, 0x55FF4D4D);
         g.drawCenteredString(font, "×", cx + 6, cy + 2, hoverClose ? 0xFFFFFFFF : 0xFF9AA4B2);
 
-        // Search input box
-        int sx = px + 5, sy = py + 22, sw = pw - 10, sh = 14;
+        // Search input box (+ [☑] Select All Filtered button when filter is non-empty)
+        boolean hasFilter = !filter.isEmpty();
+        int selBtnW = hasFilter ? 14 : 0;
+        int sx = px + 5, sy = py + 22, sw = pw - 10 - (hasFilter ? selBtnW + 3 : 0), sh = 14;
         SEARCH_BOX[0] = sx;
         SEARCH_BOX[1] = sy;
         SEARCH_BOX[2] = sw;
@@ -194,13 +221,13 @@ public final class LayersPanel {
         g.renderOutline(sx, sy, sw, sh, searchFocused ? 0xFF2680EB : 0x44FFFFFF);
         if (filter.isEmpty() && !searchFocused) {
             String hint = font.plainSubstrByWidth(
-                    Component.translatable("quest_clusters_editor.layers.search").getString(), sw - 10);
+                    Component.translatable("quest_clusters_editor.layers.search").getString(), sw - 8);
             g.drawString(font, hint, sx + 4, sy + 3, 0xFF707A8A, false);
         } else {
-            String disp = font.plainSubstrByWidth(filter, sw - 20);
+            String disp = font.plainSubstrByWidth(filter, sw - 18);
             if (searchFocused && (System.currentTimeMillis() / 500L) % 2L == 0L) disp = disp + "|";
-            g.drawString(font, disp, sx + 4, sy + 3, 0xFFFFFFFF, false);
-            if (!filter.isEmpty()) {
+            g.drawString(font, disp, sx + 4, sy + 3, filter.strip().startsWith("@") ? 0xFF5CE1E6 : 0xFFFFFFFF, false);
+            if (hasFilter) {
                 int clx = sx + sw - 12, cly = sy + 1;
                 CLEAR_SEARCH_BOX[0] = clx;
                 CLEAR_SEARCH_BOX[1] = cly;
@@ -209,6 +236,17 @@ public final class LayersPanel {
                 boolean hc = mouseX >= clx && mouseX < clx + 11 && mouseY >= cly && mouseY < cly + 12;
                 g.drawCenteredString(font, "×", clx + 5, cly + 2, hc ? 0xFFFFFFFF : 0xFF8892A0);
             }
+        }
+        if (hasFilter) {
+            int bx = sx + sw + 3;
+            SELECT_ALL_BOX[0] = bx;
+            SELECT_ALL_BOX[1] = sy;
+            SELECT_ALL_BOX[2] = selBtnW;
+            SELECT_ALL_BOX[3] = sh;
+            boolean hb = mouseX >= bx && mouseX < bx + selBtnW && mouseY >= sy && mouseY < sy + sh;
+            g.fill(bx, sy, bx + selBtnW, sy + sh, hb ? 0xDD2680EB : 0x662680EB);
+            g.renderOutline(bx, sy, selBtnW, sh, 0x88FFFFFF);
+            g.drawCenteredString(font, "☑", bx + selBtnW / 2, sy + 3, 0xFFFFFFFF);
         }
 
         // Rows list
@@ -337,6 +375,11 @@ public final class LayersPanel {
             playClick();
             return true;
         }
+        if (button.isLeft() && inside(mx, my, SELECT_ALL_BOX)) {
+            selectFilteredQuests(qs);
+            playClick();
+            return true;
+        }
         if (inside(mx, my, SEARCH_BOX)) {
             searchFocused = true;
             if (button.isRight()) {
@@ -455,7 +498,15 @@ public final class LayersPanel {
             return true;
         }
         if (!isVisible(qs) || !searchFocused) return false;
-        if (key.is(GLFW.GLFW_KEY_ESCAPE) || key.is(GLFW.GLFW_KEY_ENTER) || key.is(GLFW.GLFW_KEY_KP_ENTER)) {
+        if (key.is(GLFW.GLFW_KEY_ENTER) || key.is(GLFW.GLFW_KEY_KP_ENTER)) {
+            searchFocused = false;
+            if (!filter.isBlank()) {
+                selectFilteredQuests(qs);
+                playClick();
+            }
+            return true;
+        }
+        if (key.is(GLFW.GLFW_KEY_ESCAPE)) {
             searchFocused = false;
             return true;
         }
@@ -492,11 +543,13 @@ public final class LayersPanel {
         VISIBLE_ROWS.clear();
         if (chapter == null) return;
         String q = filter.strip().toLowerCase(Locale.ROOT);
+        boolean modMode = q.startsWith("@");
+        String modQuery = modMode ? q.substring(1).strip() : "";
 
         // 1. Clusters
         List<Row.ClusterRow> clusterRows = new ArrayList<>();
         for (QuestCluster c : ClientClusters.store().byChapter(chapter.id)) {
-            if (q.isEmpty() || c.title().toLowerCase(Locale.ROOT).contains(q)) {
+            if (!modMode && (q.isEmpty() || c.title().toLowerCase(Locale.ROOT).contains(q))) {
                 clusterRows.add(new Row.ClusterRow(c, ClusterViewState.isExpanded(c)));
             }
         }
@@ -511,15 +564,21 @@ public final class LayersPanel {
         for (Quest quest : sortedQuests) {
             String title = quest.getTitle().getString();
             if (title.isBlank()) title = NodeKeys.hex(quest.id);
-            if (q.isEmpty() || title.toLowerCase(Locale.ROOT).contains(q)
-                    || NodeKeys.hex(quest.id).toLowerCase(Locale.ROOT).contains(q)) {
+            boolean match = modMode
+                    ? com.questclusters.editor.data.ModClassifier.matchesModQuery(quest, modQuery)
+                    : (q.isEmpty() || title.toLowerCase(Locale.ROOT).contains(q)
+                    || NodeKeys.hex(quest.id).toLowerCase(Locale.ROOT).contains(q));
+            if (match) {
                 questRows.add(new Row.QuestRow(quest, quest.getIcon(), title, false));
             }
         }
         for (QuestLink link : chapter.getQuestLinks()) {
             String title = link.getTitle().getString();
             if (title.isBlank()) title = NodeKeys.hex(link.id);
-            if (q.isEmpty() || title.toLowerCase(Locale.ROOT).contains(q)) {
+            boolean match = modMode
+                    ? link.getQuest().map(tq -> com.questclusters.editor.data.ModClassifier.matchesModQuery(tq, modQuery)).orElse(false)
+                    : (q.isEmpty() || title.toLowerCase(Locale.ROOT).contains(q));
+            if (match) {
                 questRows.add(new Row.QuestRow(link, link.getIcon(), title, true));
             }
         }
@@ -559,7 +618,7 @@ public final class LayersPanel {
                 tagCol = 0x8AFFA8;
                 label = shortPath(img.getImage().toString());
             }
-            if (q.isEmpty() || label.toLowerCase(Locale.ROOT).contains(q) || tag.toLowerCase(Locale.ROOT).contains(q)) {
+            if (!modMode && (q.isEmpty() || label.toLowerCase(Locale.ROOT).contains(q) || tag.toLowerCase(Locale.ROOT).contains(q))) {
                 mediaRows.add(new Row.MediaRow(img, id, tag, tagCol, label, locked));
             }
         }

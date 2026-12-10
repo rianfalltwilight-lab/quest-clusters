@@ -155,4 +155,51 @@ public final class Ftbq {
     public static void syncTeamData(ServerPlayer player, dev.ftb.mods.ftbquests.quest.TeamData td) {
         dev.architectury.networking.NetworkManager.sendToPlayer(player, new dev.ftb.mods.ftbquests.net.SyncTeamDataMessage(td));
     }
+
+    // ------------------------------------------------------------------ server-side object creation
+
+    public static dev.ftb.mods.ftbquests.quest.Chapter serverCreateChapter(
+            ServerQuestFile file, long groupId, String title, net.minecraft.world.item.ItemStack icon) {
+        var group = file.getBase(groupId) instanceof dev.ftb.mods.ftbquests.quest.ChapterGroup cg
+                ? cg : file.getDefaultChapterGroup();
+        String slug = uniqueChapterFilename(file, title);
+        var proto = new dev.ftb.mods.ftbquests.quest.Chapter(0L, file, group, slug);
+        if (icon != null && !icon.isEmpty()) proto.setRawIcon(icon.copy());
+        long newId = file.newID();
+        file.getHistoryStack().addAndApply(file, new dev.ftb.mods.ftbquests.quest.history.events.CreateQuestObjects(
+                List.of(dev.ftb.mods.ftbquests.quest.history.CreateOrDeleteRecord.ofQuestObject(proto).withNewID(newId)), null));
+        var created = file.getChapter(newId);
+        if (created != null && title != null && !title.isBlank()) {
+            dev.ftb.mods.ftbquests.quest.history.events.UpdateTranslation.create(
+                    file, created, file.getFallbackLocale(),
+                    dev.ftb.mods.ftbquests.quest.translation.TranslationKey.TITLE,
+                    com.mojang.datafixers.util.Either.left(title)
+            ).ifPresent(e -> file.getHistoryStack().addAndApply(file, e));
+        }
+        return created;
+    }
+
+    public static dev.ftb.mods.ftbquests.quest.QuestLink serverCreateQuestLink(
+            ServerQuestFile file, dev.ftb.mods.ftbquests.quest.Chapter chapter, long targetQuestId, double x, double y) {
+        var proto = new dev.ftb.mods.ftbquests.quest.QuestLink(0L, chapter, targetQuestId);
+        proto.setPosition(x, y);
+        long newId = file.newID();
+        file.getHistoryStack().addAndApply(file, new dev.ftb.mods.ftbquests.quest.history.events.CreateQuestObjects(
+                List.of(dev.ftb.mods.ftbquests.quest.history.CreateOrDeleteRecord.ofQuestObject(proto).withNewID(newId)), null));
+        return file.getBase(newId) instanceof dev.ftb.mods.ftbquests.quest.QuestLink ql ? ql : null;
+    }
+
+    private static String uniqueChapterFilename(ServerQuestFile file, String title) {
+        String base = (title == null ? "" : title).toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^a-z0-9_]+", "_").replaceAll("^_+|_+$", "");
+        if (base.isEmpty()) base = "chapter_" + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextInt(0x1000, 0xFFFF));
+        java.util.Set<String> used = new java.util.HashSet<>();
+        file.forAllChapters(ch -> chapterFileName(ch)
+                .map(n -> n.endsWith(".snbt") ? n.substring(0, n.length() - 5) : n)
+                .ifPresent(used::add));
+        if (!used.contains(base)) return base;
+        int n = 2;
+        while (used.contains(base + "_" + n)) n++;
+        return base + "_" + n;
+    }
 }

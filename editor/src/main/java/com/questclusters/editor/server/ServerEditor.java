@@ -112,6 +112,14 @@ public final class ServerEditor implements QuestBookHooks.Listener {
                     .withStyle(net.minecraft.ChatFormatting.RED), false);
             return;
         }
+        if (ChapterRefactor.ACTION_CUT_MOVE.equals(action)) {
+            ChapterRefactor.handleCutMove(player, file, data);
+            return;
+        }
+        if (ChapterRefactor.ACTION_MOD_ARCHIVE.equals(action)) {
+            ChapterRefactor.handleModArchive(player, file, data);
+            return;
+        }
         com.questclusters.editor.data.EditorPatch patch = com.questclusters.editor.data.EditorPatch.read(data);
         if (patch == null || patch.isEmpty()) {
             QuestClustersEditor.LOGGER.warn("Rejected malformed editor change from {}", player.getGameProfile().getName());

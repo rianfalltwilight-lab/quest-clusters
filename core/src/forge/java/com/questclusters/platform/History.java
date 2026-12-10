@@ -75,27 +75,57 @@ public final class History {
     /** Moving a quest, link or image, as FTB Quests' own move packet does it (empty if it would not move). */
     public static Optional<Change> move(Movable m, Chapter chapter, double x, double y) {
         if (m.getChapter() == chapter && m.getX() == x && m.getY() == y) return Optional.empty();
+        long movableId = m.getMovableID();
         double oldX = m.getX(), oldY = m.getY();
         long oldChapter = m.getChapter().id;
+        Component title = m.getTitle();
         return Optional.of(new Change() {
             @Override
             public boolean apply(ServerQuestFile file) {
-                return moveTo(file, m, chapter.id, x, y);
+                return moveTo(file, movableId, chapter.id, x, y);
             }
 
             @Override
             public boolean applyUndo(ServerQuestFile file) {
-                return moveTo(file, m, oldChapter, oldX, oldY);
+                return moveTo(file, movableId, oldChapter, oldX, oldY);
             }
 
             @Override
             public List<Component> description(BaseQuestFile file) {
-                return List.of(m.getTitle());
+                return List.of(title);
             }
         });
     }
 
-    private static boolean moveTo(ServerQuestFile file, Movable m, long chapterId, double x, double y) {
+    private static boolean moveTo(ServerQuestFile file, long movableId, long chapterId, double x, double y) {
+        Movable m = Ftbq.movable(file, movableId);
+        if (m == null) return false;
+        if (m instanceof dev.ftb.mods.ftbquests.quest.ChapterImage img) {
+            Chapter oldCh = img.getChapter();
+            Chapter newCh = file.getChapter(chapterId);
+            if (newCh == null) return false;
+            var server = ServerLifecycleHooks.getCurrentServer();
+            if (oldCh != newCh) {
+                var tag = img.writeData(new net.minecraft.nbt.CompoundTag());
+                oldCh.removeImage(img);
+                var moved = new dev.ftb.mods.ftbquests.quest.ChapterImage(newCh);
+                moved.readData(tag);
+                moved.setPosition(x, y);
+                newCh.addImage(moved);
+                file.markDirty();
+                if (server != null) {
+                    new dev.ftb.mods.ftbquests.net.EditObjectResponseMessage(oldCh).sendToAll(server);
+                    new dev.ftb.mods.ftbquests.net.EditObjectResponseMessage(newCh).sendToAll(server);
+                }
+            } else {
+                img.setPosition(x, y);
+                file.markDirty();
+                if (server != null) {
+                    new dev.ftb.mods.ftbquests.net.EditObjectResponseMessage(oldCh).sendToAll(server);
+                }
+            }
+            return true;
+        }
         m.onMoved(x, y, chapterId);
         file.markDirty();
         var server = ServerLifecycleHooks.getCurrentServer();
