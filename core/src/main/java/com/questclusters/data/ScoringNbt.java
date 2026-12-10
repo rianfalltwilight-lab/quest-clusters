@@ -46,6 +46,8 @@ public final class ScoringNbt {
         if (!g.particles().equals(d.particles())) st.putString("particles", g.particles());
         if (!g.music().isEmpty()) st.putString("music", g.music());
         if (!g.rankSound().isEmpty()) st.putString("rank_sound", g.rankSound());
+        if (!g.finale().equals(d.finale())) st.putString("finale", g.finale());
+        if (g.showIcons() != d.showIcons()) st.putBoolean("show_icons", g.showIcons());
         root.put("settlement", st);
         return root;
     }
@@ -74,7 +76,8 @@ public final class ScoringNbt {
                 st.getString("theme"), st.getString("background"), st.getInt("background_mode"),
                 new SettlementSettings.Staging(st.contains("speed") ? st.getFloat("speed") : 1F,
                         st.contains("suspense") ? st.getFloat("suspense") : 1F, st.getString("particles"),
-                        st.getString("music"), st.getString("rank_sound")));
+                        st.getString("music"), st.getString("rank_sound"),
+                        st.getString("finale"), !st.contains("show_icons") || st.getBoolean("show_icons")));
     }
 
     private static ListTag strings(List<String> l) {

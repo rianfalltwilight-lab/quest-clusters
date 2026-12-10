@@ -807,6 +807,10 @@ public final class DevSelfTest {
                     if (theme.equals("journey")) {
                         check(ss.stopCount() == 3, "settlement journey map has a stop per node (" + ss.stopCount() + ")");
                     }
+                    if (theme.equals("arcade") || theme.equals("grimoire") || theme.equals("telemetry") || theme.equals("retro")) {
+                        check(ss.cardCount() == 3, "settlement card theme " + theme + " has a card per node (" + ss.cardCount() + ")");
+                        ss.triggerCelebrationBurst();
+                    }
                     shot("qc_15_settlement_" + theme);
                     ss.onClose();
                 } else {
@@ -815,6 +819,12 @@ public final class DevSelfTest {
                 return 5;
             });
         }
+        STEPS.add(() -> {
+            com.questclusters.client.gui.ClusterCompletionFx.trigger(CLUSTER);
+            check(com.questclusters.client.gui.ClusterCompletionFx.isCelebrating(CLUSTER),
+                    "cluster 100% completion fx triggers celebration state");
+            return 5;
+        });
         STEPS.add(() -> {
             Net.sendToServer(new ClusterPayloads.RequestLeaderboard());
             return 20;

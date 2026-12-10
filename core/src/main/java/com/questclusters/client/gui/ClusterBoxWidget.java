@@ -206,24 +206,36 @@ public final class ClusterBoxWidget extends ClusterWidgetBase {
             }
         }
 
+        float celebration = ClusterCompletionFx.celebrationProgress(cluster, s);
+
         // same corner icons FTB Quests uses on quest buttons
         int is = (int) (Math.min(w, h) / 8F * 3F);
         Icon corner = s.claimable() ? ThemeProperties.ALERT_ICON.get() : s.allComplete() ? ThemeProperties.CHECK_ICON.get() : Icon.empty();
         if (!corner.isEmpty() && is >= 4) {
+            int cx = x + w - is + is / 4, cy = y - is / 4;
+            float pop = !s.claimable() && s.allComplete() ? ClusterCompletionFx.badgeScale(celebration) : 1F;
             g.pose().pushPose();
-            g.pose().translate(0, 0, 10);
-            corner.draw(g, x + w - is + is / 4, y - is / 4, is, is);
+            g.pose().translate(cx + is / 2F, cy + is / 2F, 10);
+            if (pop != 1F) {
+                g.pose().scale(pop, pop, 1F);
+            }
+            corner.draw(g, -is / 2, -is / 2, is, is);
             g.pose().popPose();
         }
         if (ClusterWidgets.canEdit() && s.anyHidden() && is >= 4) {
             ThemeProperties.HIDDEN_ICON.get().draw(g, x - is / 4, y - is / 4, is, is);
+        }
+        if (celebration >= 0F) {
+            int accent = ThemeProperties.QUEST_COMPLETED_COLOR.get(ClusterWidgets.chapter(questPanel)).rgba();
+            ClusterCompletionFx.drawOverlay(g, x, y, w, h, t, accent, celebration, true, alpha);
         }
     }
 
     private void drawProgressBar(GuiGraphics g, int x, int y, int w, int h, int t, ClusterStatus s) {
         int bh = Math.max(1, t);
         int bw = w - t * 2;
-        int filled = (int) Math.round(bw * (s.completed() / (double) s.visible()));
+        float ratio = ClusterCompletionFx.displayedRatio(cluster, s);
+        int filled = Math.round(bw * ratio);
         g.fill(x + t, y + h - t - bh, x + t + bw, y + h - t, 0x60000000);
         g.fill(x + t, y + h - t - bh, x + t + filled, y + h - t, ClusterRender.withAlpha(
                 ThemeProperties.QUEST_COMPLETED_COLOR.get(ClusterWidgets.chapter(questPanel)).rgba(), 255));

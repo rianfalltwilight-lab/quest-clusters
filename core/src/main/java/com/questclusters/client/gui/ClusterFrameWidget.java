@@ -139,5 +139,12 @@ public final class ClusterFrameWidget extends ClusterWidgetBase {
                 headerH * 0.8F, avail, cluster.style().titleOr());
         ClusterRender.centredText(g, Component.literal("−"), x + w - headerH / 2F - 1, y + headerH / 2F,
                 headerH * 0.9F, headerH, 0xFFFFFFFF);
+        ClusterStatus s = ClusterStatus.of(cluster);
+        float celebration = ClusterCompletionFx.celebrationProgress(cluster, s);
+        if (celebration >= 0F) {
+            int accent = dev.ftb.mods.ftbquests.quest.theme.property.ThemeProperties.QUEST_COMPLETED_COLOR
+                    .get(ClusterWidgets.chapter(questPanel)).rgba();
+            ClusterCompletionFx.drawOverlay(g, x, y, w, headerH, 1, accent, celebration, false, a);
+        }
     }
 }

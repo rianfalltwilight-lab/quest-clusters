@@ -117,6 +117,8 @@ public final class ClusterEditor {
         menu.add(new ContextMenuItem(tr("background"), Icons.ART, b -> openBackgroundEditor(screen, c)));
         menu.add(new ContextMenuItem(ClusterViewState.isExpanded(c) ? tr("collapse") : tr("expand"), Icons.INFO,
                 b -> ClusterViewState.toggle(c)));
+        menu.add(new ContextMenuItem(tr("preview_complete"), ThemeProperties.CHECK_ICON.get(),
+                b -> ClusterCompletionFx.trigger(c.id())));
         menu.add(new ContextMenuItem(tr("select_members"), Icons.ADD, b -> selectMembers(screen, c)));
         // selected quests, links and images of this chapter that are not members yet (images need no quest with them)
         List<Long> joining = selectedNonMembers(screen, c);

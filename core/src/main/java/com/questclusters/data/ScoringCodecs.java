@@ -31,7 +31,8 @@ public final class ScoringCodecs {
             boolean showMax = buf.readBoolean(), leaderboard = buf.readBoolean();
             return new SettlementSettings(title, intro, outro, SettlementSettings.parseRanks(ranks), showMax, leaderboard,
                     TEXT.decode(buf), TEXT.decode(buf), buf.readByte(), new SettlementSettings.Staging(buf.readFloat(),
-                    buf.readFloat(), TEXT.decode(buf), TEXT.decode(buf), TEXT.decode(buf)));
+                    buf.readFloat(), TEXT.decode(buf), TEXT.decode(buf), TEXT.decode(buf),
+                    TEXT.decode(buf), buf.readBoolean()));
         }
 
         @Override
@@ -50,6 +51,8 @@ public final class ScoringCodecs {
             TEXT.encode(buf, s.staging().particles());
             TEXT.encode(buf, s.staging().music());
             TEXT.encode(buf, s.staging().rankSound());
+            TEXT.encode(buf, s.staging().finale());
+            buf.writeBoolean(s.staging().showIcons());
         }
     };
 

@@ -72,17 +72,17 @@ public final class ScoringEditor {
         SettlementSettings s = ClientScoring.settings();
         String[] title = {s.title()};
         List<String> intro = new ArrayList<>(s.intro()), outro = new ArrayList<>(s.outro()), ranks = new ArrayList<>(s.rankLines());
-        boolean[] flags = {s.showMax(), s.leaderboard()};
+        boolean[] flags = {s.showMax(), s.leaderboard(), s.staging().showIcons()};
         String[] look = {s.theme(), s.background()};
         int[] mode = {s.backgroundMode()};
         double[] pace = {s.staging().speed(), s.staging().suspense()};
-        String[] show = {s.staging().particles(), s.staging().music(), s.staging().rankSound()};
+        String[] show = {s.staging().particles(), s.staging().music(), s.staging().rankSound(), s.staging().finale()};
         ConfigGroup g = new ConfigGroup("quest_clusters.settlement", accepted -> {
             screen.openGui();
             if (accepted) {
                 Net.sendToServer(new ClusterPayloads.SetSettlement(new SettlementSettings(title[0], intro, outro,
                         SettlementSettings.parseRanks(ranks), flags[0], flags[1], look[0], look[1], mode[0],
-                        new SettlementSettings.Staging((float) pace[0], (float) pace[1], show[0], show[1], show[2]))));
+                        new SettlementSettings.Staging((float) pace[0], (float) pace[1], show[0], show[1], show[2], show[3], flags[2]))));
             }
         });
         int o = 0;
@@ -91,6 +91,7 @@ public final class ScoringEditor {
         g.addList("outro", outro, new StringConfig(), v -> { outro.clear(); outro.addAll(v); }, "").setOrder(o++);
         g.addList("ranks", ranks, new StringConfig(), v -> { ranks.clear(); ranks.addAll(v); }, "0=").setOrder(o++);
         g.addBool("show_max", flags[0], v -> flags[0] = v, true).setOrder(o++);
+        g.addBool("show_icons", flags[2], v -> flags[2] = v, true).setOrder(o++);
         g.addBool("leaderboard", flags[1], v -> flags[1] = v, true).setOrder(o++);
         g.addEnum("theme", look[0], v -> look[0] = v, dev.ftb.mods.ftblibrary.config.NameMap.of(SettlementSettings.THEMES.get(0),
                 SettlementSettings.THEMES).name(t -> Component.translatable("quest_clusters.settlement.theme." + (t == null ? SettlementSettings.THEMES.get(0) : t))).create(),
@@ -107,6 +108,9 @@ public final class ScoringEditor {
         g.addEnum("particles", show[0], v -> show[0] = v, dev.ftb.mods.ftblibrary.config.NameMap.of(SettlementSettings.PARTICLES.get(0),
                 SettlementSettings.PARTICLES).name(p -> Component.translatable("quest_clusters.settlement.particles."
                 + (p == null ? SettlementSettings.PARTICLES.get(0) : p))).create(), SettlementSettings.PARTICLES.get(0)).setOrder(o++);
+        g.addEnum("finale", show[3], v -> show[3] = v, dev.ftb.mods.ftblibrary.config.NameMap.of(SettlementSettings.FINALES.get(0),
+                SettlementSettings.FINALES).name(f -> Component.translatable("quest_clusters.settlement.finale."
+                + (f == null ? SettlementSettings.FINALES.get(0) : f))).create(), SettlementSettings.FINALES.get(0)).setOrder(o++);
         g.addString("music", show[1], v -> show[1] = v, "").setOrder(o++);
         g.addString("rank_sound", show[2], v -> show[2] = v, "").setOrder(o++);
         new EditConfigScreen(g).openGui();

@@ -31,6 +31,7 @@ public final class ClientEvents {
         ClientPersonal.clear();
         ClientLimits.clear();
         com.questclusters.client.gui.ClusterText.clearCache();
+        com.questclusters.client.gui.ClusterCompletionFx.clear();
     }
 
     /** Rebuild the open quest panel when cluster data arrives from the server. */
@@ -44,6 +45,7 @@ public final class ClientEvents {
     *///?}
         ClusterClipboard.tick();
         ClientPersonal.tick();
+        com.questclusters.client.gui.ClusterCompletionFx.tick();
         int rev = (ClientClusters.revision() * 31 + ClientScoring.revision()) * 31 + ClientPersonal.revision();
         if (rev != seenRevision) {
             seenRevision = rev;

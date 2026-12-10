@@ -7,22 +7,27 @@ import java.util.List;
 /**
  * Author-defined content of the settlement page. All text accepts FTB text formats (&amp; codes, JSON, {lang.key}).
  *
- * @param title        heading at the top
- * @param intro        lines before the node list
- * @param outro        lines after the totals
- * @param ranks        rank names by minimum percentage of the maximum score, e.g. 90 → "&amp;6S"
- * @param showMax      show "score / max" and percentage (off: only the score, max stays secret)
- * @param leaderboard  enable the leaderboard button and command
- * @param theme        look of the page, one of {@link #THEMES}
- * @param background   texture drawn behind everything ("" = the theme's own backdrop)
+ * @param title          heading at the top
+ * @param intro          lines before the node list
+ * @param outro          lines after the totals
+ * @param ranks          rank names by minimum percentage of the maximum score, e.g. 90 → "&amp;6S"
+ * @param showMax        show "score / max" and percentage (off: only the score, max stays secret)
+ * @param leaderboard    enable the leaderboard button and command
+ * @param theme          look of the page, one of {@link #THEMES}
+ * @param background     texture drawn behind everything ("" = the theme's own backdrop)
  * @param backgroundMode how the background fills the screen ({@link ClusterStyle#MODE_STRETCH} and friends)
- * @param staging      how the page plays: pace, particles and sounds
+ * @param staging        how the page plays: pace, particles, climax effect, quest icons and sounds
  */
 public record SettlementSettings(String title, List<String> intro, List<String> outro, List<Rank> ranks,
                                  boolean showMax, boolean leaderboard, String theme, String background, int backgroundMode,
                                  Staging staging) {
-    /** Extra particles: the theme's own look, none at all (also no theme confetti), or a drifting layer. */
-    public static final List<String> PARTICLES = List.of("theme", "none", "confetti", "sakura", "snow", "embers");
+    /** Extra particles: the theme's own look, none at all (also no theme confetti), or a drifting/bursting layer. */
+    public static final List<String> PARTICLES = List.of(
+            "theme", "none", "confetti", "sakura", "snow", "embers", "fireworks", "starlight", "matrix", "runes");
+
+    /** Climax effect when the rank is revealed: follow the theme, none, or an explicit effect preset. */
+    public static final List<String> FINALES = List.of(
+            "theme", "none", "shockwave", "fireworks", "spotlight", "glitch");
 
     /**
      * @param speed     scroll speed, 1 = normal
@@ -30,11 +35,14 @@ public record SettlementSettings(String title, List<String> intro, List<String> 
      * @param particles one of {@link #PARTICLES}
      * @param music     sound event looping while the page is open ("" = none)
      * @param rankSound sound event for the rank ("" = the theme's own)
+     * @param finale    climax effect on rank reveal, one of {@link #FINALES}
+     * @param showIcons show each milestone quest's own icon next to its node and on the closing certificate
      */
-    public record Staging(float speed, float suspense, String particles, String music, String rankSound) {
+    public record Staging(float speed, float suspense, String particles, String music, String rankSound,
+                          String finale, boolean showIcons) {
         public static final float MIN_SPEED = 0.25F, MAX_SPEED = 4F, MAX_SUSPENSE = 10F;
         public static final int MAX_SOUND = 256;
-        public static final Staging DEFAULT = new Staging(1F, 1F, "theme", "", "");
+        public static final Staging DEFAULT = new Staging(1F, 1F, "theme", "", "", "theme", true);
 
         public Staging {
             speed = speed >= MIN_SPEED ? Math.min(MAX_SPEED, speed) : speed > 0F ? MIN_SPEED : 1F; // also NaN
@@ -42,6 +50,11 @@ public record SettlementSettings(String title, List<String> intro, List<String> 
             particles = particles == null || !PARTICLES.contains(particles) ? "theme" : particles;
             music = sound(music);
             rankSound = sound(rankSound);
+            finale = finale == null || !FINALES.contains(finale) ? "theme" : finale;
+        }
+
+        public Staging(float speed, float suspense, String particles, String music, String rankSound) {
+            this(speed, suspense, particles, music, rankSound, "theme", true);
         }
 
         private static String sound(String s) {
@@ -67,8 +80,12 @@ public record SettlementSettings(String title, List<String> intro, List<String> 
         }
     }
 
-    /** Built-in looks: end credits, report card, neon starfield, terminal, award podium, journey map. */
-    public static final List<String> THEMES = List.of("credits", "report", "neon", "terminal", "podium", "journey");
+    /**
+     * Built-in looks: end credits, report card, neon starfield, terminal, award podium, journey map,
+     * arcade rhythm result, arcane grimoire, industrial telemetry, retro RPG ending.
+     */
+    public static final List<String> THEMES = List.of(
+            "credits", "report", "neon", "terminal", "podium", "journey", "arcade", "grimoire", "telemetry", "retro");
     public static final int DEFAULT_BADGE = 64;
 
     public static final SettlementSettings DEFAULT = new SettlementSettings("{quest_clusters.settlement.default_title}",

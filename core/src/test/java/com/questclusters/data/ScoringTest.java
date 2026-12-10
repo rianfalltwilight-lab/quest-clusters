@@ -32,6 +32,34 @@ class ScoringTest {
         assertEquals(SettlementSettings.Staging.DEFAULT, old.staging(), "files without these keys play as before");
         var wild = new SettlementSettings.Staging(99F, -3F, "bogus", null, "x".repeat(300));
         assertEquals(new SettlementSettings.Staging(4F, 1F, "theme", "", ""), wild);
+
+        var wild7 = new SettlementSettings.Staging(1.5F, 2F, "matrix", "", "", "bogus_finale", false);
+        assertEquals("theme", wild7.finale(), "unknown finale falls back to theme");
+        assertFalse(wild7.showIcons());
+    }
+
+    @Test
+    void allThemesParticlesAndFinalesRoundTrip() {
+        var d = SettlementSettings.DEFAULT;
+        assertEquals(10, SettlementSettings.THEMES.size());
+        assertEquals(10, SettlementSettings.PARTICLES.size());
+        assertEquals(6, SettlementSettings.FINALES.size());
+        for (int i = 0; i < SettlementSettings.THEMES.size(); i++) {
+            String theme = SettlementSettings.THEMES.get(i);
+            String particle = SettlementSettings.PARTICLES.get(i % SettlementSettings.PARTICLES.size());
+            String finale = SettlementSettings.FINALES.get(i % SettlementSettings.FINALES.size());
+            boolean showIcons = (i % 2) == 0;
+            var s = new SettlementSettings(d.title(), d.intro(), d.outro(), d.ranks(), true, true, theme, "", 0,
+                    new SettlementSettings.Staging(1.25F, 1.5F, particle, "", "", finale, showIcons));
+            var fromNbt = ScoringNbt.readSettings(ScoringNbt.write(Map.of(), s, net.minecraft.nbt.CompoundTag::new));
+            assertEquals(s, fromNbt, "NBT round-trip for theme=" + theme + ", particle=" + particle + ", finale=" + finale);
+
+            var buf = io.netty.buffer.Unpooled.buffer();
+            ScoringCodecs.SETTINGS.encode(buf, s);
+            var fromNet = ScoringCodecs.SETTINGS.decode(buf);
+            assertEquals(s, fromNet, "network codec round-trip for theme=" + theme);
+            assertEquals(0, buf.readableBytes());
+        }
     }
 
     @Test
