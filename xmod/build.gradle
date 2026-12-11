@@ -4,6 +4,7 @@ dependencies {
     compileOnly sibling('core')
     testImplementation sibling('core')
     modCompileOnly("dev.ftb.mods:${ld('ftb-filter-system')}:${project.ftb_filter_system_version}")
+    if (legacy) modCompileOnly("dev.latvian.mods:item-filters-forge:${project.item_filters_version}")
     modCompileOnly("dev.latvian.mods:${ld('kubejs')}:${project.kubejs_version}")
     modCompileOnly("mezz.jei:jei-${mc}-common-api:${project.jei_version}")
     modCompileOnly("mezz.jei:jei-${mc}-${project.loader}-api:${project.jei_version}")

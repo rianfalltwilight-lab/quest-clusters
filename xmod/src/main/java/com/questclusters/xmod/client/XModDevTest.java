@@ -39,6 +39,28 @@ final class XModDevTest {
         DevSelfTest.addModuleSteps(List.<IntSupplier>of(
                 () -> {
                     boolean xmod = ModList.get().isLoaded("ftbxmodcompat");
+                    //? if forge {
+                    /*if (ModList.get().isLoaded("itemfilters")) {
+                        var adapters = ItemMatchingSystem.INSTANCE.adapters().stream()
+                                .filter(a -> a.getName().equals("Item Filters")).toList();
+                        check(adapters.size() == 1, "one Item Filters adapter for item tasks"
+                                + (xmod ? " (XMod's is switched off)" : "") + ": " + adapters.size());
+                        if (!adapters.isEmpty()) {
+                            ItemStack tagFilter = adapters.get(0).makeTagFilterStack(net.minecraft.tags.ItemTags.LOGS);
+                            check(ItemMatchingSystem.INSTANCE.isItemFilter(tagFilter)
+                                            && ItemMatchingSystem.INSTANCE.doesItemMatch(tagFilter, new ItemStack(Items.OAK_LOG), false, false)
+                                            && !ItemMatchingSystem.INSTANCE.doesItemMatch(tagFilter, new ItemStack(Items.COBBLESTONE), false, false),
+                                    "item tasks match through an Item Filters tag filter");
+                            check(ItemMatchingSystem.INSTANCE.getAllMatchingStacks(tagFilter).size() > 1,
+                                    "Item Filters tag filter expands display stacks for tasks & recipe viewers");
+                            ItemStack modFilter = new ItemStack(dev.latvian.mods.itemfilters.api.ItemFiltersItems.MOD.get());
+                            ((dev.latvian.mods.itemfilters.api.IStringValueFilter) modFilter.getItem()).setValue(modFilter, "minecraft");
+                            check(ItemMatchingSystem.INSTANCE.doesItemMatch(modFilter, new ItemStack(Items.DIAMOND), false, false)
+                                            && !ItemMatchingSystem.INSTANCE.doesItemMatch(modFilter, tagFilter, false, false),
+                                    "item tasks match through an Item Filters mod filter");
+                        }
+                    }
+                    *///?}
                     if (ModList.get().isLoaded("ftbfiltersystem")) {
                         long ffs = ItemMatchingSystem.INSTANCE.adapters().stream().filter(a -> a.getName().equals("FTB Filter System")).count();
                         check(ffs == 1, "one FTB Filter System adapter for item tasks" + (xmod ? " (XMod's is switched off)" : "") + ": " + ffs);

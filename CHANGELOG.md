@@ -3,6 +3,15 @@
 按版本记录面向玩家、整合包作者和附属开发者的改动；细节见 README 各模块章节。
 只有标了“已发布”的版本有 GitHub 发布页，其余版本只在 main 分支上存在过，改动都包含在下一个发布版本里。
 
+## 0.23.1（2026-12-11，已发布）
+
+使用者相关：
+- 修复 1.20.1（Forge）：补齐 `quest_clusters_xmod` 对 **Item Filters**（`itemfilters`）的物品过滤适配器（`ItemFiltersAdapter`）。此前接管 `FTB XMod Compat` 的任务联动时只注册了 `FTB Filter System`，导致 1.20.1 整合包中基于 `Item Filters` 的标签过滤、或/与/模组/NBT/自定义过滤器任务以及右键“转为标签任务”和 JEI/REI 过滤展开失效；现在单独安装或与 `FTB XMod Compat`、`FTB Filter System` 共存时均正常工作。
+- 改进（`editor`）：「按 Mod 分拣与归档」及图层面板 `@modid` 筛选在识别带 `Item Filters` 或 `FTB Filter System` 过滤器的物品任务时，会自动穿透过滤器提取其匹配展示物品的真实内容模组命名空间与代表图标，避免被误归类到过滤器模组名下。
+
+开发相关：
+- 1.20.1 开发与自检默认挂载 `Item Filters`（`2001.1.0-build.59`），新增单装与 `FTB XMod Compat` 接管双场景下的 `Item Filters` 标签过滤、模组过滤、展示物品展开与唯一适配器自检。
+
 ## 0.23.0（2026-12-11，已发布）
 
 使用者相关：

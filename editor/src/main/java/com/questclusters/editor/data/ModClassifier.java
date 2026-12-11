@@ -38,7 +38,7 @@ public final class ModClassifier {
     public static final String MINECRAFT_MOD = "minecraft";
 
     private static final Set<String> FRAMEWORK_NAMESPACES = Set.of(
-            "ftbquests", "ftblibrary", "ftbteams", "ftbfiltersystem", "ftbxmodcompat",
+            "ftbquests", "ftblibrary", "ftbteams", "ftbfiltersystem", "itemfilters", "ftbxmodcompat",
             "quest_clusters", "quest_clusters_editor", "quest_clusters_visuals",
             "quest_clusters_filters", "quest_clusters_xmod", "quest_enhance", "certain_questing_additions"
     );
@@ -132,8 +132,18 @@ public final class ModClassifier {
         List<String> taskNs = new ArrayList<>();
         for (Task t : quest.getTasks()) {
             if (t instanceof ItemTask it) {
-                String ns = stackNamespace(it.getItemStack());
-                if (ns != null) taskNs.add(ns);
+                ItemStack taskStack = it.getItemStack();
+                if (dev.ftb.mods.ftbquests.integration.item_filtering.ItemMatchingSystem.INSTANCE.isItemFilter(taskStack)) {
+                    List<ItemStack> display = it.getValidDisplayItems();
+                    int lim = Math.min(16, display.size());
+                    for (int i = 0; i < lim; i++) {
+                        String dns = stackNamespace(display.get(i));
+                        if (dns != null) taskNs.add(dns);
+                    }
+                } else {
+                    String ns = stackNamespace(taskStack);
+                    if (ns != null) taskNs.add(ns);
+                }
             } else if (t instanceof FluidTask ft) {
                 ResourceLocation fk = BuiltInRegistries.FLUID.getKey(ft.getFluid());
                 if (fk != null) taskNs.add(fk.getNamespace());
@@ -226,8 +236,15 @@ public final class ModClassifier {
         ItemStack rawIcon = ((QuestObjectIconAccessor) (Object) q).quest_clusters_editor$rawIcon();
         if (matchesNamespace(rawIcon, modId)) return rawIcon.copyWithCount(1);
         for (Task t : q.getTasks()) {
-            if (t instanceof ItemTask it && matchesNamespace(it.getItemStack(), modId)) {
-                return it.getItemStack().copyWithCount(1);
+            if (t instanceof ItemTask it) {
+                if (matchesNamespace(it.getItemStack(), modId)) {
+                    return it.getItemStack().copyWithCount(1);
+                }
+                if (dev.ftb.mods.ftbquests.integration.item_filtering.ItemMatchingSystem.INSTANCE.isItemFilter(it.getItemStack())) {
+                    for (ItemStack ds : it.getValidDisplayItems()) {
+                        if (matchesNamespace(ds, modId)) return ds.copyWithCount(1);
+                    }
+                }
             }
         }
         for (Reward r : q.getRewards()) {

@@ -207,7 +207,7 @@ MQA 只有 Forge 1.20.1 版本且不开源，这里按它 CurseForge 页面写�
 ### 跨模组联动模块（`xmod/`，替代 FTB XMod Compat 21.1.14 的 FTB Quests 部分，未复用其代码）
 - **与 XMod 共存**：装了 FTB XMod Compat 时，只关掉它的 FTB Quests 部分并由本模块提供，XMod 的其他功能（FTB Chunks、FTB Teams、阶段 / 权限 / 货币实现选择等）不变。
   接管针对 XMod 21.1.14 编写，模组信息里声明了版本范围 `[21.1.14,21.2)`：版本不对时启动时就会明确提示，而不是静默地重复注册。
-- **任务里的筛选器**（G1）：FTB 任务的物品任务可以用 FTB 筛选系统的智能筛选器作为物品，背包里任一匹配的物品都会计入（Item Filters 模组没有 1.21.1 版本，所以只支持 FTB 筛选系统）。
+- **任务里的筛选器**（G1）：FTB 任务的物品任务可以用筛选器物品作为目标，背包里任一匹配的物品都会计入——1.21.1 支持 **FTB 筛选系统**（Item Filters 没有 1.21.1 版）；1.20.1 同时支持 **Item Filters**（`itemfilters`，含 `tag` / `or` / `and` / `mod` / `weak_nbt` / `custom` 等全部过滤器与右键“转为标签任务”）和 **FTB 筛选系统**。
 - **KubeJS**（G1）：事件组 `FTBQuestsEvents`（`customTask`、`customReward`、`completed`、`started`、客户端 `customFilterItem`）、绑定 `FTBQuests`、`player.data.ftbquests`，名字和方法与 XMod 相同，脚本不用改。
   - `completed` / `started` 可按对象 ID 或 `#标签` 过滤；不带过滤的监听器每次只触发一次（XMod 对每个标签都会再触发一次）。
   - FTB 任务在客户端为本地副本也会触发这些事件，现在只把服务端真实的完成 / 开始交给服务端脚本。

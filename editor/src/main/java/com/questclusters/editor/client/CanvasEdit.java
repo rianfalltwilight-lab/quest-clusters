@@ -189,6 +189,7 @@ public final class CanvasEdit {
         List<ClipEntry> out = new ArrayList<>();
         for (Movable m : sel) out.add(new ClipEntry(m.getMovableID(), m instanceof Quest, m.getX() - minX, m.getY() - minY));
         clipboard = List.copyOf(out);
+        cutClipboard = List.of();
         Minecraft.getInstance().keyboardHandler.setClipboard(CLIPBOARD_MARKER);
         SimpleToast.info(tr("copy.done", out.size()), Component.empty());
         return true;
@@ -245,14 +246,22 @@ public final class CanvasEdit {
         }
         if (clean.isEmpty()) return false;
         cutClipboard = List.copyOf(clean);
+        clipboard = List.of();
         Minecraft.getInstance().keyboardHandler.setClipboard(CUT_CLIPBOARD_MARKER);
         SimpleToast.info(tr("cut.done", cutClipboard.size()), tr("cut.hint"));
         return true;
     }
 
     public static boolean hasCutClipboard() {
-        return !cutClipboard.isEmpty()
-                && CUT_CLIPBOARD_MARKER.equals(Minecraft.getInstance().keyboardHandler.getClipboard());
+        if (cutClipboard.isEmpty()) return false;
+        String os = Minecraft.getInstance().keyboardHandler.getClipboard();
+        if (CLIPBOARD_MARKER.equals(os)) return false;
+        // If the user copied a single FTB Quests object ID (16 hex digits) after cutting, yield to native paste
+        if (os != null && os.length() == 16 && os.chars().allMatch(ch ->
+                (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F') || (ch >= 'a' && ch <= 'f'))) {
+            return false;
+        }
+        return true;
     }
 
     public static int cutSize() {

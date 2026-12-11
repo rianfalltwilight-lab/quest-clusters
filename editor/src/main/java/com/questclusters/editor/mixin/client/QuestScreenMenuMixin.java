@@ -61,6 +61,7 @@ public abstract class QuestScreenMenuMixin {
 
     @Inject(method = "copyObjectsToClipboard", at = @At("HEAD"), cancellable = true)
     private void quest_clusters_editor$copy(CallbackInfoReturnable<Boolean> cir) {
+        CanvasEdit.clearCut();
         QuestScreen self = (QuestScreen) (Object) this;
         List<Movable> sel = ((QuestScreenAccessor) self).quest_clusters$getSelectedObjects();
         if (CanvasEdit.copy(self)) {

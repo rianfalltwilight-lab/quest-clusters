@@ -61,6 +61,9 @@ dependencies {
     if (devModules.contains('filters') && !project.hasProperty('noFfs')) {
         modRuntime("dev.ftb.mods:${ld('ftb-filter-system')}:${project.ftb_filter_system_version}")
     }
+    if (legacy && devModules.contains('xmod') && !project.hasProperty('noIf')) {
+        modRuntime("dev.latvian.mods:item-filters-forge:${project.item_filters_version}")
+    }
     if (project.hasProperty('withXmod')) { // FTB XMod Compat, to test the take-over of its FTB Quests part
         modRuntime("dev.ftb.mods:${ld('ftb-xmod-compat')}:${project.ftb_xmod_compat_version}")
     }
