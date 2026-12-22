@@ -179,7 +179,7 @@ MQA 只有 Forge 1.20.1 版本且不开源，这里按它 CurseForge 页面写�
 
 - 目标任务书已有这一章时默认拒绝。`import <包名> replace` 覆盖原章节，ID 不变，玩家进度保留；`import <包名> copy` 换一套新 ID 另存为副本。
 - 包里有：章节文件、各语言文字、任务集、编辑增强数据和连线预设、评分节点、领取限制与个人任务设置、用到的奖励表、服务器上存在的粘贴图片。
-- 导入前自动备份整本任务书到 `config/ftbquests/quest_clusters_backups/`。
+- 导入前自动备份整本任务书到 `config/ftbquests/quest_clusters_backups/`。有文件读不出时拒绝导入、不改动任何文件；写入中途失败时全部还原。
 - 目标任务书里不存在的跨章节前置和任务链接会去掉；未注册的物品、缺少的图片只提示，不改动。已有的同 ID 奖励表保留本地版本。
 - 粘贴图片保存在作者客户端的 `config/` 里，专用服务器上通常没有，需要另外分发。
 - 不支持：1.20.1 与 1.21.1 互导、整本导出、玩家进度、结算页等整本设置。
@@ -235,7 +235,7 @@ MQA 只有 Forge 1.20.1 版本且不开源，这里按它 CurseForge 页面写�
 - 模块用 `MigrationRegistry.register(...)` 注册一次性迁移；服务器读完任务书后、本附属加载自己的数据前执行。
 - 迁移直接读磁盘上的原始章节文件（`MigrationContext.rawChapters()`），所以已卸载附属留下的字段仍能读到——FTB Quests 下次保存章节时会丢掉这些字段。
 - 有待执行的迁移时，先把整个 `config/ftbquests/quests` 打包到 `config/ftbquests/quest_clusters_backups/`（保留最近 10 份），再执行。
-- 成功的记录在 `quests/quest_clusters/migrations.snbt`，不再重复；失败的不记录，下次启动重试。
+- 成功的记录在 `quests/quest_clusters/migrations.snbt`，不再重复；失败的不记录，下次启动重试。有章节文件读不出时，迁移照常执行但不记录，等章节修好后再跑一次。
 - `/questclusters migrate status` 查看，`/questclusters migrate backup` 手动备份（需要 OP）。
 - 迁移有结果（导入成功或失败）时，第一个进服且有任务编辑权限的玩家（或单人游戏的房主）会在聊天栏看到一次提示：导入了什么、哪些失败（下次启动重试）、备份文件名，以及可点击的 `/questclusters migrate status`。提示存在 `quests/quest_clusters/migration_notice.snbt`，重启不会丢，显示后删除。
 
@@ -391,6 +391,11 @@ QuestClusters.dissolve(clusterId)
 
 规则：一个对象最多属于一个任务集；成员必须和任务集在同一章节。成员被删除、移到其他章节（包括撤销/重做）后，
 会在下一个服务端 tick 自动移除；任务集没有成员或章节被删除时整体移除。
+
+文件读不出时（写坏、空文件、手工编辑出错），以下规则对所有模块的数据都有效：
+- FTB Quests 会跳过读不出的章节。这些章节的任务集、评分、限制和编辑器数据暂时不显示，但不会被清掉，保存时照样写回；修好章节文件并执行 `/ftbquests reload` 后恢复。
+- 本附属自己的文件读不出时不会被删除。需要写入同名文件时，旧文件先改名为 `<文件名>.broken`（已有时为 `.broken2`……）。
+- 管理员在登录和重新读取任务书后会在聊天栏看到这些文件的名字。
 
 ## 构建
 
