@@ -4,6 +4,7 @@ import com.questclusters.client.ClientClusters;
 import com.questclusters.client.ClusterViewState;
 import com.questclusters.data.QuestCluster;
 import com.questclusters.editor.EditorConfig;
+import com.questclusters.editor.client.EditorActions;
 import com.questclusters.editor.data.CanvasAlign;
 import com.questclusters.mixin.client.QuestPanelAccessor;
 import com.questclusters.mixin.client.QuestScreenAccessor;
@@ -27,9 +28,11 @@ import net.minecraft.sounds.SoundEvents;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -132,14 +135,9 @@ public final class SmartGuidesHud {
             boxes.add(new CanvasAlign.Box(m.getMovableID(), m.getX(), m.getY(), m.getWidth(), m.getHeight()));
         }
         List<CanvasAlign.Move> moves = CanvasAlign.apply(action, boxes, fineGrid ? 0.25D : 0.5D);
-        for (CanvasAlign.Move mv : moves) {
-            for (Movable m : sel) {
-                if (m.getMovableID() == mv.id()) {
-                    Ftbq.requestMove(m, chapter.id, mv.x(), mv.y());
-                    break;
-                }
-            }
-        }
+        Map<Long, double[]> positions = new LinkedHashMap<>();
+        for (CanvasAlign.Move mv : moves) positions.put(mv.id(), new double[]{mv.x(), mv.y()});
+        EditorActions.move(chapter, positions);
         // Flash a crisp visual guide showing the aligned axis for 0.8 s
         flashAlignedAxis(boxes, moves, action);
         return true;
@@ -316,7 +314,8 @@ public final class SmartGuidesHud {
         int totalH = 22;
 
         int leftBound = Math.max(4, CanvasCoords.chapterPanelRight(qs) + 6);
-        int rightBound = qs.width - LayersPanel.dockedWidth(qs) - 26;
+        // the layers and the quest chain share the right edge; one of them is open at most
+        int rightBound = qs.width - Math.max(LayersPanel.dockedWidth(qs), QuestChainHud.dockedWidth()) - 26;
         int cx = (leftBound + Math.max(leftBound + totalW, rightBound)) / 2;
         barX = Math.max(leftBound, cx - totalW / 2);
         barY = 6;

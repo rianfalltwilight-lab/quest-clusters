@@ -43,6 +43,21 @@ public final class ServerScoring {
     /** Settlement pages to open shortly after a quest completes: player id → server tick to open at. */
     private static final Map<UUID, Integer> PENDING_OPEN = new LinkedHashMap<>();
     private static int ticks;
+    /**
+     * Scores to set. Those of a selection arrive one by one, but are one undo step: they are set when no other has come
+     * for a moment. That is measured in time, as a server that lags runs its next ticks without a pause.
+     */
+    private static final Map<Long, ScoreEntry> REQUESTED = new LinkedHashMap<>();
+    private static final long QUIET_NANOS = 200_000_000L;
+    private static long lastRequest;
+    /** Entries changed since the last tick: everyone gets them once, however many there are. */
+    private static boolean syncSoon;
+    /** Every team's standing, worked out at most once a second however often players ask. */
+    private static List<Standing> standings;
+    private static int standingsAt;
+
+    private record Standing(UUID team, String name, int quests, int score) {
+    }
 
     private ServerScoring() {
     }
@@ -73,6 +88,8 @@ public final class ServerScoring {
         ENTRIES.clear();
         settings = SettlementSettings.DEFAULT;
         dirty = false;
+        REQUESTED.clear();
+        standings = null;
         Path p = path(file);
         SNBTCompoundTag tag = p == null ? null : SafeFiles.read(p);
         if (tag != null) {
@@ -89,6 +106,7 @@ public final class ServerScoring {
     }
 
     static void save(ServerQuestFile file) {
+        applyRequested(file);
         if (!dirty) return;
         Path p = path(file);
         if (p == null) return;
@@ -99,10 +117,17 @@ public final class ServerScoring {
         ENTRIES.clear();
         settings = SettlementSettings.DEFAULT;
         PENDING_OPEN.clear();
+        REQUESTED.clear();
+        syncSoon = false;
+        standings = null;
     }
 
     static void tick(MinecraftServer server) {
         ticks++;
+        if (!REQUESTED.isEmpty() && System.nanoTime() - lastRequest >= QUIET_NANOS) {
+            Ftbq.server().filter(f -> !f.isLoading()).ifPresent(ServerScoring::applyRequested);
+        }
+        if (syncSoon) broadcast();
         if (PENDING_OPEN.isEmpty()) return;
         PENDING_OPEN.entrySet().removeIf(e -> {
             if (e.getValue() > ticks) return false;
@@ -123,6 +148,7 @@ public final class ServerScoring {
     }
 
     static void broadcast() {
+        syncSoon = false;
         MinecraftServer s = ServerLifecycleHooks.getCurrentServer();
         if (s != null) s.getPlayerList().getPlayers().forEach(ServerScoring::sendTo);
     }
@@ -138,12 +164,22 @@ public final class ServerScoring {
             if (!(file.getBase(questId) instanceof Quest) || entry.node().length() > ScoreEntry.MAX_NODE_LENGTH) {
                 return;
             }
-            ScoreEntry before = ENTRIES.get(questId);
-            ScoreEntry after = entry.isEmpty() ? null : entry;
-            if (!java.util.Objects.equals(before, after)) {
-                History.record(file, new EntryChange(questId, before, after));
+            REQUESTED.put(questId, entry);
+            lastRequest = System.nanoTime();
+        });
+    }
+
+    private static void applyRequested(ServerQuestFile file) {
+        if (REQUESTED.isEmpty()) return;
+        List<History.Change> changes = new ArrayList<>();
+        REQUESTED.forEach((id, entry) -> {
+            ScoreEntry before = ENTRIES.get(id), after = entry.isEmpty() ? null : entry;
+            if (file.getBase(id) instanceof Quest && !java.util.Objects.equals(before, after)) {
+                changes.add(new EntryChange(id, before, after));
             }
         });
+        REQUESTED.clear();
+        History.record(file, changes);
     }
 
     public static void handleSetSettings(ServerPlayer player, SettlementSettings s) {
@@ -165,7 +201,7 @@ public final class ServerScoring {
         else ENTRIES.put(questId, e);
         dirty = true;
         Ftbq.server().ifPresent(ServerQuestFile::markDirty);
-        broadcast();
+        syncSoon = true;
     }
 
     private static Component questTitle(BaseQuestFile file, long id) {
@@ -246,7 +282,20 @@ public final class ServerScoring {
     }
 
     public static List<ScoreCalc.Row> leaderboard(ServerQuestFile file, UUID viewerTeam) {
+        if (standings == null || ticks - standingsAt >= 20) {
+            standings = standings(file);
+            standingsAt = ticks;
+        }
         List<ScoreCalc.Row> rows = new ArrayList<>();
+        for (Standing s : standings) {
+            boolean own = s.team().equals(viewerTeam);
+            if (own || s.quests() != 0 || s.score() != 0) rows.add(new ScoreCalc.Row(s.name(), s.quests(), s.score(), own));
+        }
+        return ScoreCalc.sort(rows);
+    }
+
+    private static List<Standing> standings(ServerQuestFile file) {
+        List<Standing> out = new ArrayList<>();
         var teams = FTBTeamsAPI.api().isManagerLoaded() ? FTBTeamsAPI.api().getManager() : null;
         for (TeamData td : file.getAllTeamData()) {
             String name = td.getName();
@@ -265,10 +314,9 @@ public final class ServerScoring {
                 if (td.isCompleted(q) && !PersonalProgress.isPersonalObject(q.id)) quests[0]++;
             });
             int score = ScoreCalc.compute(ENTRIES, progress(file, td, true)).total();
-            if (quests[0] == 0 && score == 0 && !td.getTeamId().equals(viewerTeam)) continue;
-            rows.add(new ScoreCalc.Row(name, quests[0], score, td.getTeamId().equals(viewerTeam)));
+            out.add(new Standing(td.getTeamId(), name, quests[0], score));
         }
-        return ScoreCalc.sort(rows);
+        return out;
     }
 
     public static void handleLeaderboard(ServerPlayer player) {

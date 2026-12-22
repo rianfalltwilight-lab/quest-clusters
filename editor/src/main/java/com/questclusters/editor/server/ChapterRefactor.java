@@ -60,6 +60,19 @@ public final class ChapterRefactor {
     }
 
     public static void handleCutMove(ServerPlayer player, ServerQuestFile file, CompoundTag req) {
+        // looks at the objects first: with nothing to move, no new chapter is made either
+        Set<Long> ids = new LinkedHashSet<>();
+        int locked = 0;
+        for (long id : req.getLongArray("ids")) {
+            Movable m = Ftbq.movable(file, id);
+            if (m == null || !ids.add(id)) continue;
+            if (History.locked(m)) locked++;
+        }
+        if (ids.size() == locked) {
+            nothingToMove(player);
+            return;
+        }
+
         long targetChapterId = req.getLong("target_chapter");
         String newTitle = req.getString("new_chapter_title").strip();
         Chapter targetChapter;
@@ -74,9 +87,6 @@ public final class ChapterRefactor {
             return;
         }
 
-        long[] rawIds = req.getLongArray("ids");
-        if (rawIds.length == 0) return;
-
         double anchorX = clampCoord(req.getDouble("anchor_x"));
         double anchorY = clampCoord(req.getDouble("anchor_y"));
         boolean anchorIsCenter = req.getBoolean("anchor_is_center");
@@ -85,17 +95,21 @@ public final class ChapterRefactor {
         boolean createLinks = req.getBoolean("create_links");
         boolean includeAnchors = !req.contains("include_anchors") || req.getBoolean("include_anchors");
 
-        List<Long> idList = new ArrayList<>(rawIds.length);
-        for (long id : rawIds) {
-            if (id != 0L && !idList.contains(id)) idList.add(id);
-        }
-
-        int moved = moveObjectsToChapter(file, idList, targetChapter, anchorX, anchorY,
+        int moved = moveObjectsToChapter(file, List.copyOf(ids), targetChapter, anchorX, anchorY,
                 anchorIsCenter, keepCurrentCenter, autoLayout, createLinks, includeAnchors);
         if (moved > 0 && (!newTitle.isEmpty() || req.getBoolean("notify"))) {
             player.displayClientMessage(Component.translatable("quest_clusters_editor.refactor.moved_done",
                     moved, targetChapter.getTitle()).withStyle(ChatFormatting.GREEN), false);
         }
+        if (locked > 0) {
+            player.displayClientMessage(Component.translatable("quest_clusters_editor.refactor.locked_left", locked)
+                    .withStyle(ChatFormatting.YELLOW), false);
+        }
+    }
+
+    private static void nothingToMove(ServerPlayer player) {
+        player.displayClientMessage(Component.translatable("quest_clusters_editor.refactor.nothing_moved")
+                .withStyle(ChatFormatting.YELLOW), false);
     }
 
     public static void handleModArchive(ServerPlayer player, ServerQuestFile file, CompoundTag req) {
@@ -134,6 +148,8 @@ public final class ChapterRefactor {
                 if (moved > 0) {
                     player.displayClientMessage(Component.translatable("quest_clusters_editor.refactor.moved_done",
                             moved, target.getTitle()).withStyle(ChatFormatting.GREEN), false);
+                } else {
+                    nothingToMove(player);
                 }
             }
             case "split" -> splitIntoModChapters(player, file, sourceChapter, buckets, autoLayout, createLinks);
@@ -194,7 +210,12 @@ public final class ChapterRefactor {
     private static void splitIntoModChapters(ServerPlayer player, ServerQuestFile file, Chapter sourceChapter,
                                              List<ModClassifier.ModBucket> buckets,
                                              boolean autoLayout, boolean createLinks) {
-        if (buckets.stream().allMatch(b -> b.quests().isEmpty())) return;
+        // a mod whose quests are all locked in place gets no chapter: it would stay empty
+        buckets = buckets.stream().filter(b -> b.quests().stream().anyMatch(q -> !History.locked(q))).toList();
+        if (buckets.isEmpty()) {
+            nothingToMove(player);
+            return;
+        }
         if (!BookBackup.make(player, file, "mod_split")) return;
 
         long groupId = sourceChapter.getGroup() != null ? sourceChapter.getGroup().id : 0L;
@@ -202,8 +223,6 @@ public final class ChapterRefactor {
         int totalMoved = 0;
         for (ModClassifier.ModBucket bucket : buckets) {
             List<Long> qids = bucket.quests().stream().map(q -> q.id).toList();
-            if (qids.isEmpty()) continue;
-
             Chapter dedicated = Ftbq.serverCreateChapter(file, groupId, bucket.displayName(), bucket.representativeItem());
             if (dedicated == null) continue;
 
@@ -613,7 +632,7 @@ public final class ChapterRefactor {
         return BuiltInRegistries.ITEM.containsKey(key) ? new ItemStack(BuiltInRegistries.ITEM.get(key)) : ItemStack.EMPTY;
     }
 
-    private static double clampCoord(double v) {
+    static double clampCoord(double v) {
         if (!Double.isFinite(v)) return 0D;
         return Math.max(-100_000D, Math.min(100_000D, v));
     }

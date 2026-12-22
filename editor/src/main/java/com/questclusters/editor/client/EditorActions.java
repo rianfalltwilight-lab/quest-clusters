@@ -6,15 +6,23 @@ import com.questclusters.editor.data.ChapterExtras;
 import com.questclusters.editor.data.EditorPatch;
 import com.questclusters.editor.data.QuestExtras;
 import com.questclusters.editor.net.EditorNetwork;
+import com.questclusters.editor.server.SelectionServer;
 import dev.ftb.mods.ftblibrary.config.ImageResourceConfig;
 import dev.ftb.mods.ftblibrary.config.ui.resource.SelectImageResourceScreen;
 import dev.ftb.mods.ftblibrary.ui.misc.SimpleToast;
 import dev.ftb.mods.ftbquests.client.ClientQuestFile;
 import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
+import dev.ftb.mods.ftbquests.quest.Chapter;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
@@ -33,10 +41,41 @@ public final class EditorActions {
         }
     }
 
-    public static void send(String action, net.minecraft.nbt.CompoundTag rawPayload) {
-        if (rawPayload != null && !rawPayload.isEmpty()) {
-            send(new EditorNetwork.Edit(action, rawPayload));
-        }
+    /** False if it was not sent. */
+    public static boolean send(String action, CompoundTag rawPayload) {
+        return rawPayload != null && !rawPayload.isEmpty() && send(new EditorNetwork.Edit(action, rawPayload));
+    }
+
+    /** Moves objects within their chapter, in one undo step. */
+    public static void move(Chapter chapter, Map<Long, double[]> positions) {
+        if (positions.isEmpty()) return;
+        ListTag xy = new ListTag();
+        positions.values().forEach(p -> {
+            xy.add(DoubleTag.valueOf(p[0]));
+            xy.add(DoubleTag.valueOf(p[1]));
+        });
+        CompoundTag req = new CompoundTag();
+        req.putLong("chapter", chapter.id);
+        req.putLongArray("ids", List.copyOf(positions.keySet()));
+        req.put("positions", xy);
+        send(SelectionServer.ACTION_MOVE, req);
+    }
+
+    /**
+     * Changes saved data of quests, and what the editor keeps about them, in one undo step.
+     *
+     * @param set    entries every quest gets
+     * @param remove entries every quest loses
+     */
+    public static void editQuestData(Collection<Long> ids, CompoundTag set, Collection<String> remove, EditorPatch patch) {
+        ListTag keys = new ListTag();
+        remove.forEach(k -> keys.add(StringTag.valueOf(k)));
+        CompoundTag req = new CompoundTag();
+        req.putLongArray("ids", List.copyOf(ids));
+        req.put("set", set);
+        req.put("remove", keys);
+        if (!patch.isEmpty()) req.put("patch", patch.write());
+        if (send(SelectionServer.ACTION_QUESTS, req)) patch.applyTo(ClientEditor.book());
     }
 
     /** False, and a message for the player, if the change is more than the server takes in one go. */

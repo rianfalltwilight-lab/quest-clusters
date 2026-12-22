@@ -6,10 +6,10 @@ import dev.ftb.mods.ftbquests.quest.Movable;
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
 import dev.ftb.mods.ftbquests.quest.history.ChangeType;
 import dev.ftb.mods.ftbquests.quest.history.QuestBookEditEvent;
-import dev.ftb.mods.ftbquests.quest.history.events.CompositeEditEvent;
 import dev.ftb.mods.ftbquests.quest.history.events.MoveMovableObject;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -69,12 +69,82 @@ public final class History {
         return c instanceof Native n ? n.event() : new Adapter(c);
     }
 
+    /**
+     * Everything that was edited in one {@link #step}. Unlike FTB Quests' composite event it does not stop at an edit
+     * that has nothing left to do (its object may be gone by now): the history would be stuck on this step for good.
+     */
+    private static final class Step implements QuestBookEditEvent {
+        private final List<QuestBookEditEvent> edits;
+        /** The edits were made one by one; adding the step to the history must not repeat them. */
+        private boolean made = true;
+
+        Step(List<QuestBookEditEvent> edits) {
+            this.edits = List.copyOf(edits);
+        }
+
+        @Override
+        public boolean apply(ServerQuestFile file) {
+            if (made) {
+                made = false;
+            } else {
+                edits.forEach(e -> e.apply(file));
+            }
+            return true;
+        }
+
+        @Override
+        public boolean applyUndo(ServerQuestFile file) {
+            for (int i = edits.size() - 1; i >= 0; i--) edits.get(i).applyUndo(file);
+            return true;
+        }
+
+        @Override
+        public List<Component> description(BaseQuestFile file, ChangeType type) {
+            List<Component> out = new ArrayList<>();
+            for (QuestBookEditEvent e : edits) {
+                if (out.size() >= MAX_LIST_SIZE) break; // sent to every editor
+                out.addAll(e.description(file, type));
+            }
+            return List.copyOf(QuestBookEditEvent.takeLimitedElements(out));
+        }
+    }
+
+    /** The edits of the step being made; null outside of one. Server thread. */
+    private static List<QuestBookEditEvent> open;
+
+    /**
+     * Everything {@code edits} changes in the quest book is one undo step, FTB Quests' own edits included. Its history
+     * keeps 100 steps: something done to hundreds of objects one by one would push out all earlier ones.
+     */
+    public static void step(ServerQuestFile file, Runnable edits) {
+        if (open != null) {
+            edits.run();
+            return;
+        }
+        List<QuestBookEditEvent> made = new ArrayList<>();
+        open = made;
+        try {
+            edits.run();
+        } finally { // what was changed before an error can still be undone
+            open = null;
+            if (!made.isEmpty()) file.getHistoryStack().addAndApply(file, new Step(made));
+        }
+    }
+
+    /** From the mixin into FTB Quests' history: takes an edit that belongs to the open step. */
+    public static boolean addToStep(ServerQuestFile file, QuestBookEditEvent edit) {
+        if (open == null) return false;
+        if (edit.apply(file)) open.add(edit);
+        return true;
+    }
+
     /** Applies the changes as one undo step. */
     public static void record(ServerQuestFile file, List<? extends Change> changes) {
-        if (changes.isEmpty()) return;
-        QuestBookEditEvent e = changes.size() == 1 ? event(changes.get(0))
-                : new CompositeEditEvent(changes.stream().map(History::event).toList());
-        file.getHistoryStack().addAndApply(file, e);
+        if (changes.size() == 1) {
+            file.getHistoryStack().addAndApply(file, event(changes.get(0)));
+        } else {
+            step(file, () -> changes.forEach(c -> file.getHistoryStack().addAndApply(file, event(c))));
+        }
     }
 
     public static void record(ServerQuestFile file, Change change) {

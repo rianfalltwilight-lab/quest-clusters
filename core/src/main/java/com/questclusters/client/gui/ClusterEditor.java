@@ -394,7 +394,8 @@ public final class ClusterEditor {
      */
     public static int editMemberDependencies(QuestScreen screen, QuestCluster c, List<Quest> deps, boolean add) {
         ClientQuestFile file = ClientQuestFile.INSTANCE;
-        int changed = 0, loops = 0;
+        List<Quest> edited = new ArrayList<>();
+        int loops = 0;
         for (long id : c.members()) {
             if (!(file.getBase(id) instanceof Quest quest)) {
                 continue;
@@ -417,19 +418,19 @@ public final class ClusterEditor {
             }
             quest.removeInvalidDependencies();
             if (quest.verifyDependencies(false)) {
-                Ftbq.sendEdit(quest);
-                changed++;
+                edited.add(quest);
             } else {
                 quest.clearDependencies();
                 before.forEach(quest::addDependency);
                 loops++;
             }
         }
+        Ftbq.sendEdits(edited);
         if (loops > 0) {
             QuestScreen.displayError(Component.translatable("ftbquests.gui.looping_dependencies"));
         }
         screen.questPanel.refreshWidgets();
-        return changed;
+        return edited.size();
     }
 
     static QuestCluster fitBoxToMembers(QuestCluster c) {

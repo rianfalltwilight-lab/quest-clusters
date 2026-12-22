@@ -1100,7 +1100,11 @@ public final class DevSelfTest {
         // phase C: a reload must not run the migration again
         STEPS.add(() -> {
             var srv = Minecraft.getInstance().getSingleplayerServer();
-            srv.execute(() -> srv.getCommands().performPrefixedCommand(srv.createCommandSourceStack().withSuppressedOutput(), "ftbquests reload"));
+            srv.execute(() -> {
+                // FTB Quests reads the teams as they were last saved: edit mode would be whatever an earlier run left
+                ServerQuestFile.INSTANCE.getAllTeamData().forEach(dev.ftb.mods.ftbquests.quest.TeamData::saveIfChanged);
+                srv.getCommands().performPrefixedCommand(srv.createCommandSourceStack().withSuppressedOutput(), "ftbquests reload");
+            });
             return 40;
         });
         STEPS.add(() -> {

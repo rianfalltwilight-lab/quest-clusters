@@ -4,8 +4,10 @@ import com.questclusters.data.ClaimLimits;
 import com.questclusters.data.SafeFiles;
 import com.questclusters.net.ClusterPayloads;
 import com.questclusters.platform.Ftbq;
+import com.questclusters.platform.History;
 import com.questclusters.platform.Net;
 import dev.ftb.mods.ftblibrary.snbt.SNBTCompoundTag;
+import dev.ftb.mods.ftbquests.quest.BaseQuestFile;
 import dev.ftb.mods.ftbquests.quest.Quest;
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
 import dev.ftb.mods.ftbquests.quest.TeamData;
@@ -18,7 +20,9 @@ import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Server side of quest and reward limits. Rules live with the quest book
@@ -129,38 +133,75 @@ public final class ServerLimits {
     public static void handleSetQuest(ServerPlayer player, long questId, int max, int batch) {
         edit(player, file -> {
             if (!(file.getBase(questId) instanceof Quest)) return;
-            LIMITS.setQuestMax(questId, max);
-            LIMITS.setBatch(questId, batch);
+            int oldMax = LIMITS.questMax(questId), oldBatch = LIMITS.batchMax(questId);
+            if (max == oldMax && batch == oldBatch) return;
+            History.record(file, new RuleChange("limits", questId, f -> setQuest(questId, max, batch), f -> setQuest(questId, oldMax, oldBatch)));
         });
     }
 
     public static void handleSetReward(ServerPlayer player, long rewardId, ClaimLimits.RewardLimit limit) {
         edit(player, file -> {
-            if (!(file.getBase(rewardId) instanceof Reward)) return;
-            LIMITS.setReward(rewardId, limit);
+            ClaimLimits.RewardLimit old = LIMITS.reward(rewardId);
+            if (!(file.getBase(rewardId) instanceof Reward) || old.equals(limit)) return;
+            History.record(file, new RuleChange("limits", rewardId, f -> LIMITS.setReward(rewardId, limit), f -> LIMITS.setReward(rewardId, old)));
         });
     }
 
     public static void handleSetPersonal(ServerPlayer player, long questId, boolean on) {
         edit(player, file -> {
             if (!(file.getBase(questId) instanceof Quest) || LIMITS.isPersonal(questId) == on) return;
-            // teams get their own state back under the old rules before the set changes
-            PersonalProgress.unloadAll(file);
-            LIMITS.setPersonal(questId, on);
-            PersonalProgress.rulesChanged(file);
+            History.record(file, new RuleChange("personal", questId, f -> setPersonal(f, questId, on), f -> setPersonal(f, questId, !on)));
         });
     }
 
-    private static void edit(ServerPlayer player, java.util.function.Consumer<ServerQuestFile> action) {
+    private static void setQuest(long questId, int max, int batch) {
+        LIMITS.setQuestMax(questId, max);
+        LIMITS.setBatch(questId, batch);
+    }
+
+    private static void setPersonal(ServerQuestFile file, long questId, boolean on) {
+        // teams get their own state back under the old rules before the set changes
+        PersonalProgress.unloadAll(file);
+        LIMITS.setPersonal(questId, on);
+        PersonalProgress.rulesChanged(file);
+    }
+
+    /** @param event what the change log calls it (quest_clusters.event.*) */
+    private record RuleChange(String event, long object, Consumer<ServerQuestFile> set, Consumer<ServerQuestFile> unset) implements History.Change {
+        @Override
+        public boolean apply(ServerQuestFile file) {
+            return change(file, set);
+        }
+
+        @Override
+        public boolean applyUndo(ServerQuestFile file) {
+            return change(file, unset);
+        }
+
+        private static boolean change(ServerQuestFile file, Consumer<ServerQuestFile> edit) {
+            edit.accept(file);
+            rulesDirty = true;
+            file.markDirty(); // FTB Quests saves soon, and our rules with it
+            MinecraftServer s = ServerLifecycleHooks.getCurrentServer();
+            if (s != null) s.getPlayerList().getPlayers().forEach(ServerLimits::sendTo);
+            return true;
+        }
+
+        @Override
+        public List<Component> description(BaseQuestFile file) {
+            var o = file.getBase(object);
+            return List.of(Component.translatable("quest_clusters.event." + event,
+                    o != null ? History.logText(o.getTitle()) : com.questclusters.data.QuestCluster.idToString(object)));
+        }
+    }
+
+    private static void edit(ServerPlayer player, Consumer<ServerQuestFile> action) {
         Ftbq.server().ifPresent(file -> {
             if (!Ftbq.canEdit(player)) {
                 player.displayClientMessage(Component.translatable("quest_clusters.error.no_permission").withStyle(ChatFormatting.RED), false);
                 return;
             }
             action.accept(file);
-            rulesDirty = true;
-            file.markDirty(); // FTB Quests saves soon, and our rules with it
-            player.server.getPlayerList().getPlayers().forEach(ServerLimits::sendTo);
         });
     }
 

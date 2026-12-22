@@ -8,6 +8,7 @@ import com.questclusters.data.QuestCluster;
 import com.questclusters.editor.client.ClientEditor;
 import com.questclusters.editor.client.EditorActions;
 import com.questclusters.editor.client.EditorKeys;
+import com.questclusters.editor.data.EditorPatch;
 import com.questclusters.editor.data.NodeKeys;
 import com.questclusters.editor.data.QuestExtras;
 import com.questclusters.mixin.client.QuestScreenAccessor;
@@ -128,28 +129,14 @@ public final class StyleEyedropper {
             if (q == null) continue;
             ids.add(q.id);
             if (chapterId == null && q.getChapter() != null) chapterId = q.getChapter().id;
-            CompoundTag t = new CompoundTag();
-            Ftbq.write(q, t);
-            for (String k : QUEST_STYLE_KEYS) {
-                if (questSwatch.visualNbt().contains(k)) {
-                    Tag v = questSwatch.visualNbt().get(k);
-                    if (v != null) t.put(k, v.copy());
-                } else {
-                    t.remove(k);
-                }
-            }
-            Ftbq.read(q, t);
-            q.clearCachedData();
-            Ftbq.sendEdit(q);
         }
         if (ids.isEmpty()) return 0;
-        QuestExtras ex = questSwatch.extras();
-        EditorActions.editQuests("eyedropper_style", ids, old -> ex);
+        EditorPatch patch = new EditorPatch();
+        for (long id : ids) patch.quests.put(id, questSwatch.extras());
         if (chapterId != null) {
             String preset = questSwatch.linePreset();
-            long cid = chapterId;
             boolean needsChapterPatch = false;
-            var ce = ClientEditor.book().chapter(cid);
+            var ce = ClientEditor.book().chapter(chapterId);
             for (long qid : ids) {
                 if (!Objects.equals(ce.nodeLinePresets.get(NodeKeys.quest(qid)), preset)) {
                     needsChapterPatch = true;
@@ -157,15 +144,17 @@ public final class StyleEyedropper {
                 }
             }
             if (needsChapterPatch) {
-                EditorActions.editChapter("line_preset", cid, c -> {
-                    for (long qid : ids) {
-                        String key = NodeKeys.quest(qid);
-                        if (preset == null || preset.isEmpty()) c.nodeLinePresets.remove(key);
-                        else c.nodeLinePresets.put(key, preset);
-                    }
-                });
+                var c = ce.copy();
+                for (long qid : ids) {
+                    String key = NodeKeys.quest(qid);
+                    if (preset == null || preset.isEmpty()) c.nodeLinePresets.remove(key);
+                    else c.nodeLinePresets.put(key, preset);
+                }
+                patch.chapters.put(chapterId, c);
             }
         }
+        CompoundTag visual = questSwatch.visualNbt();
+        EditorActions.editQuestData(ids, visual.copy(), QUEST_STYLE_KEYS.stream().filter(k -> !visual.contains(k)).toList(), patch);
         playPaintSound();
         return ids.size();
     }

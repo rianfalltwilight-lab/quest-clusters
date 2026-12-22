@@ -34,11 +34,35 @@ public final class History {
     private static final java.util.Deque<List<? extends Change>> UNDO = new java.util.ArrayDeque<>();
     private static final java.util.Deque<List<? extends Change>> REDO = new java.util.ArrayDeque<>();
 
+    /** The changes of the step being made; null outside of one. Server thread. */
+    private static List<Change> open;
+
+    /** All changes recorded by {@code edits} become one step. FTB Quests' own edits are not recorded here. */
+    public static void step(ServerQuestFile file, Runnable edits) {
+        if (open != null) {
+            edits.run();
+            return;
+        }
+        List<Change> made = new java.util.ArrayList<>();
+        open = made;
+        try {
+            edits.run();
+        } finally {
+            open = null;
+            if (!made.isEmpty()) push(made);
+        }
+    }
+
     public static void record(ServerQuestFile file, List<? extends Change> changes) {
         if (changes.isEmpty()) return;
         boolean changed = false;
         for (Change c : changes) changed |= c.apply(file);
         if (changed) file.markDirty();
+        if (open != null) open.addAll(changes);
+        else push(changes);
+    }
+
+    private static void push(List<? extends Change> changes) {
         UNDO.push(List.copyOf(changes));
         while (UNDO.size() > LIMIT) UNDO.removeLast();
         REDO.clear();

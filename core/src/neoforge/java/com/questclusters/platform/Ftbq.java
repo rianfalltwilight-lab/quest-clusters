@@ -50,6 +50,16 @@ public final class Ftbq {
         NetworkManager.sendToServer(EditObjectMessage.forQuestObject(o));
     }
 
+    /** Objects in one of FTB Quests' packets; it leaves out all further ones without a word. */
+    private static final int PER_PACKET = 32;
+
+    /** As {@link #sendEdit}; each 32 objects are one undo step. */
+    public static void sendEdits(Collection<? extends QuestObjectBase> objects) {
+        for (var part : com.google.common.collect.Iterables.partition(objects, PER_PACKET)) {
+            NetworkManager.sendToServer(EditObjectMessage.forQuestObjects(part));
+        }
+    }
+
     public static void requestMove(Movable m, long chapterId, double x, double y) {
         NetworkManager.sendToServer(new MoveMovableMessage(m.getMovableID(), chapterId, x, y));
     }
@@ -110,6 +120,13 @@ public final class Ftbq {
         NetworkManager.sendToServer(dev.ftb.mods.ftbquests.net.CreateObjectMessage.requestCreation(o));
     }
 
+    /** As {@link #create}; each 32 objects are one undo step. */
+    public static void createAll(Collection<? extends QuestObjectBase> objects) {
+        for (var part : com.google.common.collect.Iterables.partition(objects, PER_PACKET)) {
+            NetworkManager.sendToServer(dev.ftb.mods.ftbquests.net.CreateObjectMessage.requestCreation(part, false));
+        }
+    }
+
     /** A new chapter image from saved data, and Quest Enhance element data for its click (null: none). */
     public static ChapterImage newImage(dev.ftb.mods.ftbquests.quest.Chapter chapter, net.minecraft.nbt.CompoundTag data, String element) {
         ChapterImage img = new ChapterImage(0L, chapter);
@@ -137,10 +154,6 @@ public final class Ftbq {
         editImage(img, t -> t.putString("click_action", "none:" + element));
     }
 
-    public static void copyQuest(long questId, dev.ftb.mods.ftbquests.quest.Chapter target, double x, double y, boolean withDeps) {
-        NetworkManager.sendToServer(new dev.ftb.mods.ftbquests.net.CopyQuestMessage(questId, target.id, x, y, withDeps));
-    }
-
     public static void copyImage(long imageId, dev.ftb.mods.ftbquests.quest.Chapter target, double x, double y) {
         NetworkManager.sendToServer(new dev.ftb.mods.ftbquests.net.CopyChapterImageMessage(imageId, target.id, x, y));
     }
@@ -154,6 +167,45 @@ public final class Ftbq {
     /** Sends a player FTB Quests' full data of their team again. */
     public static void syncTeamData(ServerPlayer player, dev.ftb.mods.ftbquests.quest.TeamData td) {
         dev.architectury.networking.NetworkManager.sendToPlayer(player, new dev.ftb.mods.ftbquests.net.SyncTeamDataMessage(td));
+    }
+
+    // ------------------------------------------------------------------ copies made by the server
+
+    /** What FTB Quests does when the player asks for a copy, now instead of when a packet arrives. */
+    private static NetworkManager.PacketContext asIfSentBy(ServerPlayer player) {
+        return new NetworkManager.PacketContext() {
+            @Override
+            public net.minecraft.world.entity.player.Player getPlayer() {
+                return player;
+            }
+
+            @Override
+            public void queue(Runnable runnable) {
+                runnable.run();
+            }
+
+            @Override
+            public dev.architectury.utils.Env getEnvironment() {
+                return dev.architectury.utils.Env.SERVER;
+            }
+
+            @Override
+            public net.minecraft.core.RegistryAccess registryAccess() {
+                return player.registryAccess();
+            }
+        };
+    }
+
+    public static void serverCopyQuest(ServerPlayer player, dev.ftb.mods.ftbquests.quest.Quest quest,
+                                       dev.ftb.mods.ftbquests.quest.Chapter target, double x, double y, boolean withDeps) {
+        dev.ftb.mods.ftbquests.net.CopyQuestMessage.handle(
+                new dev.ftb.mods.ftbquests.net.CopyQuestMessage(quest.id, target.id, x, y, withDeps), asIfSentBy(player));
+    }
+
+    public static void serverCopyImage(ServerPlayer player, ChapterImage image,
+                                       dev.ftb.mods.ftbquests.quest.Chapter target, double x, double y) {
+        dev.ftb.mods.ftbquests.net.CopyChapterImageMessage.handle(
+                new dev.ftb.mods.ftbquests.net.CopyChapterImageMessage(image.id, target.id, x, y), asIfSentBy(player));
     }
 
     // ------------------------------------------------------------------ server-side object creation

@@ -120,6 +120,8 @@
   "quest_clusters.settlement.summary_nodes": "達成節點 %s 個",
   "quest_clusters.settlement.edit_hint": "右鍵：編輯結算頁",
   "quest_clusters.event.score": "設定「%s」的評分/節點",
+  "quest_clusters.event.limits": "修改「%s」的次數限制",
+  "quest_clusters.event.personal": "修改「%s」的個人任務設定",
   "quest_clusters.event.settlement": "編輯結算頁",
   "quest_clusters.leaderboard.title": "排行榜",
   "quest_clusters.leaderboard.row": "#%s  %s —— %s 個任務，%s 分",

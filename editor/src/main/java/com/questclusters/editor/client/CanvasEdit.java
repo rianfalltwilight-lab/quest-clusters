@@ -18,20 +18,23 @@ import dev.ftb.mods.ftbquests.quest.Quest;
 import dev.ftb.mods.ftbquests.quest.QuestLink;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
 
 /** Creating and editing special canvas elements; transforming and multi-copying selections. */
 public final class CanvasEdit {
 
-    private record ClipEntry(long id, boolean quest, double dx, double dy) {
+    private record ClipEntry(long id, double dx, double dy) {
     }
 
     private static List<ClipEntry> clipboard = List.of();
@@ -170,11 +173,9 @@ public final class CanvasEdit {
             maxY = Math.max(maxY, m.getY() + m.getHeight() / 2);
         }
         double cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-        for (Movable m : sel) {
-            double x = m.getX(), y = m.getY();
-            double[] n = transformed(mode, cx, cy, x, y);
-            Ftbq.requestMove(m, chapter.id, n[0], n[1]);
-        }
+        Map<Long, double[]> positions = new LinkedHashMap<>();
+        for (Movable m : sel) positions.put(m.getMovableID(), transformed(mode, cx, cy, m.getX(), m.getY()));
+        EditorActions.move(chapter, positions);
         return true;
     }
 
@@ -200,7 +201,7 @@ public final class CanvasEdit {
         double minX = sel.stream().mapToDouble(Movable::getX).min().orElse(0);
         double minY = sel.stream().mapToDouble(Movable::getY).min().orElse(0);
         List<ClipEntry> out = new ArrayList<>();
-        for (Movable m : sel) out.add(new ClipEntry(m.getMovableID(), m instanceof Quest, m.getX() - minX, m.getY() - minY));
+        for (Movable m : sel) out.add(new ClipEntry(m.getMovableID(), m.getX() - minX, m.getY() - minY));
         clipboard = List.copyOf(out);
         cutClipboard = List.of();
         markClipboard("copy");
@@ -219,13 +220,21 @@ public final class CanvasEdit {
     /** @return true if handled */
     public static boolean paste(Chapter target, double x, double y, boolean withDeps) {
         if (!hasMultiClipboard() || target == null) return false;
+        ListTag objects = new ListTag();
         for (ClipEntry e : clipboard) {
-            if (e.quest()) {
-                Ftbq.copyQuest(e.id(), target, x + e.dx(), y + e.dy(), withDeps);
-            } else {
-                Ftbq.copyImage(e.id(), target, x + e.dx(), y + e.dy());
-            }
+            CompoundTag o = new CompoundTag();
+            o.putLong("id", e.id());
+            o.putDouble("dx", e.dx());
+            o.putDouble("dy", e.dy());
+            objects.add(o);
         }
+        CompoundTag req = new CompoundTag();
+        req.putLong("chapter", target.id);
+        req.putDouble("x", x);
+        req.putDouble("y", y);
+        req.putBoolean("deps", withDeps);
+        req.put("objects", objects);
+        EditorActions.send(com.questclusters.editor.server.SelectionServer.ACTION_PASTE, req);
         return true;
     }
 

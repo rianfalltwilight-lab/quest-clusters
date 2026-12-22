@@ -78,7 +78,7 @@ final class DataSafetyDevTest {
     }
 
     /** All our data about the book, in an order that does not depend on how it was loaded. */
-    private static String ours() {
+    static String ours() {
         CompoundTag all = ExtrasNbt.writeAll(ServerEditor.book());
         TreeSet<String> out = new TreeSet<>();
         for (Tag t : all.getList("chapters", Tag.TAG_COMPOUND)) out.add("chapter " + t);
@@ -325,7 +325,7 @@ final class DataSafetyDevTest {
                 });
     }
 
-    private static String diff(String a, String b) {
+    static String diff(String a, String b) {
         if (a.equals(b)) return "";
         var left = new TreeSet<>(List.of(a.split("\n")));
         var right = new TreeSet<>(List.of(b.split("\n")));

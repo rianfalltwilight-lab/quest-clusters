@@ -50,6 +50,7 @@ public final class ServerClusters {
     public static com.questclusters.migration.MigrationRunner.Result lastMigration;
 
     public static void onQuestsLoaded(ServerQuestFile file) {
+        com.questclusters.platform.History.clear();
         Path folder = file.getFolder();
         BookHealth.check(file);
         // other addons' leftovers are read from the raw files first, before anything re-saves them
@@ -108,6 +109,7 @@ public final class ServerClusters {
     }
 
     public static void onUnload() {
+        com.questclusters.platform.History.clear();
         ServerScoring.unload();
         ServerLimits.unload();
         PersonalProgress.unload();
@@ -324,19 +326,19 @@ public final class ServerClusters {
             if (chapter == null) {
                 return;
             }
-            for (var t : templates) {
+            // one step after the paste's own: undo it first, then the pasted quests
+            com.questclusters.platform.History.step(file, () -> templates.forEach(t -> {
                 List<Long> members = new ArrayList<>();
                 for (var spec : t.members()) {
                     findPastedCopy(file, chapter, spec, members).ifPresent(members::add);
                 }
                 if (members.isEmpty()) {
                     QuestClusters.LOGGER.debug("Paste: no copies found for cluster {}", t.title());
-                    continue;
+                    return;
                 }
-                // separate step after Quest Enhance's paste steps; undo it first, then the pasted quests
                 applyWithHistory(player, file, new QuestCluster(newId(), chapterId, t.title(), t.subtitle(), t.color(),
                         t.defaultExpanded(), t.x(), t.y(), t.width(), t.height(), members, t.style()));
-            }
+            }));
         });
     }
 

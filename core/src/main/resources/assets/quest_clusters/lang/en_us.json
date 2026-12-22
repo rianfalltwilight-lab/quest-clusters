@@ -120,6 +120,8 @@
   "quest_clusters.settlement.summary_nodes": "Milestones reached: %s",
   "quest_clusters.settlement.edit_hint": "Right click: edit settlement page",
   "quest_clusters.event.score": "Set score/node of '%s'",
+  "quest_clusters.event.limits": "Change limits of '%s'",
+  "quest_clusters.event.personal": "Change personal quest setting of '%s'",
   "quest_clusters.event.settlement": "Edit settlement page",
   "quest_clusters.leaderboard.title": "Leaderboard",
   "quest_clusters.leaderboard.row": "#%s  %s — %s quests, %s points",

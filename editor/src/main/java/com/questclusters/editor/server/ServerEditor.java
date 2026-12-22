@@ -110,9 +110,9 @@ public final class ServerEditor implements QuestBookHooks.Listener {
     /** Actions with a history label (anything else is shown as a generic edit). */
     private static final java.util.Set<String> ACTIONS = java.util.Set.of("chapter_background", "sidebar_background",
             "quest_background", "view_background", "prerequisites", "decorative_line", "hidden_line", "scroll_paging",
-            "box_select", "line_presets", "line_preset");
+            "box_select", "line_presets", "line_preset", "eyedropper_style");
 
-    /** A change requested by an editor in game: checked, then applied as one undoable step. */
+    /** A change requested by an editor in game: checked, then applied. Whatever it changes is one undo step. */
     public static void handleEdit(ServerPlayer player, String action, CompoundTag data) {
         var file = Ftbq.server().orElse(null);
         if (file == null || file.isLoading()) return;
@@ -121,39 +121,38 @@ public final class ServerEditor implements QuestBookHooks.Listener {
                     .withStyle(net.minecraft.ChatFormatting.RED), false);
             return;
         }
-        if (ChapterRefactor.ACTION_CUT_MOVE.equals(action)) {
-            ChapterRefactor.handleCutMove(player, file, data);
-            return;
-        }
-        if (ChapterRefactor.ACTION_MOD_ARCHIVE.equals(action)) {
-            ChapterRefactor.handleModArchive(player, file, data);
-            return;
-        }
-        if (DirectoryAndReplaceServer.ACTION_DIRECTORY.equals(action)) {
-            DirectoryAndReplaceServer.handleDirectory(player, file, data);
-            return;
-        }
-        if (DirectoryAndReplaceServer.ACTION_BATCH_REPLACE.equals(action)) {
-            DirectoryAndReplaceServer.handleBatchReplace(player, file, data);
-            return;
-        }
-        if (DirectoryAndReplaceServer.ACTION_TEXTS.equals(action)) {
-            DirectoryAndReplaceServer.handleTexts(player, file, data);
-            return;
-        }
+        com.questclusters.platform.History.step(file, () -> {
+            switch (action) {
+                case ChapterRefactor.ACTION_CUT_MOVE -> ChapterRefactor.handleCutMove(player, file, data);
+                case ChapterRefactor.ACTION_MOD_ARCHIVE -> ChapterRefactor.handleModArchive(player, file, data);
+                case DirectoryAndReplaceServer.ACTION_DIRECTORY -> DirectoryAndReplaceServer.handleDirectory(player, file, data);
+                case DirectoryAndReplaceServer.ACTION_BATCH_REPLACE -> DirectoryAndReplaceServer.handleBatchReplace(player, file, data);
+                case DirectoryAndReplaceServer.ACTION_TEXTS -> DirectoryAndReplaceServer.handleTexts(player, file, data);
+                case SelectionServer.ACTION_MOVE -> SelectionServer.move(file, data);
+                case SelectionServer.ACTION_PASTE -> SelectionServer.paste(player, file, data);
+                case SelectionServer.ACTION_QUESTS -> SelectionServer.editQuests(file, data);
+                default -> {
+                    if (!applyPatch(file, action, data)) {
+                        QuestClustersEditor.LOGGER.warn("Rejected malformed editor change from {}", player.getGameProfile().getName());
+                    }
+                }
+            }
+        });
+    }
+
+    /** False if the data makes no sense. */
+    static boolean applyPatch(ServerQuestFile file, String action, CompoundTag data) {
         com.questclusters.editor.data.EditorPatch patch = com.questclusters.editor.data.EditorPatch.read(data);
-        if (patch == null || patch.isEmpty()) {
-            QuestClustersEditor.LOGGER.warn("Rejected malformed editor change from {}", player.getGameProfile().getName());
-            return;
-        }
+        if (patch == null || patch.isEmpty()) return false;
         // only objects that exist, of the right kind
         patch.chapters.keySet().removeIf(id -> !(file.getBase(id) instanceof Chapter));
         patch.quests.keySet().removeIf(id -> !(file.getBase(id) instanceof Quest));
         patch.images.keySet().removeIf(id -> com.questclusters.platform.Ftbq.image(file, id) == null);
         patch.chapters.forEach((id, c) -> c.prerequisites.removeIf(q -> !(file.getBase(q) instanceof Quest quest) || quest.getChapter().id == id));
-        if (patch.isEmpty()) return;
+        if (patch.isEmpty()) return true;
         String a = ACTIONS.contains(action) ? action : "edit";
         com.questclusters.platform.History.record(file, new EditorChangeEvent(patch, patch.snapshot(book), a));
+        return true;
     }
 
     /**

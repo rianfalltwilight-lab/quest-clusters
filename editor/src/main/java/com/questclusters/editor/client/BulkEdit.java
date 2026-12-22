@@ -1,21 +1,19 @@
 package com.questclusters.editor.client;
 
+import com.questclusters.editor.data.EditorPatch;
 import com.questclusters.platform.Ftbq;
-import dev.architectury.networking.NetworkManager;
 import dev.ftb.mods.ftblibrary.config.ConfigGroup;
 import dev.ftb.mods.ftblibrary.config.ui.EditConfigScreen;
 import dev.ftb.mods.ftblibrary.ui.ContextMenuItem;
 import dev.ftb.mods.ftbquests.api.FTBQuestsAPI;
 import dev.ftb.mods.ftbquests.client.ClientQuestFile;
 import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
-import dev.ftb.mods.ftbquests.net.CreateObjectMessage;
 import dev.ftb.mods.ftbquests.quest.Quest;
 import dev.ftb.mods.ftbquests.quest.QuestObjectBase;
 import dev.ftb.mods.ftbquests.quest.task.Task;
 import dev.ftb.mods.ftbquests.quest.task.TaskType;
 import dev.ftb.mods.ftbquests.quest.task.TaskTypes;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,19 +41,11 @@ public final class BulkEdit {
             for (String k : after.getAllKeys()) if (!Objects.equals(after.get(k), before.get(k))) changed.add(k);
             for (String k : before.getAllKeys()) if (!after.contains(k)) changed.add(k);
             changed.removeAll(List.of("id", "x", "y"));
-            Ftbq.sendEdit(first);
-            for (Quest q : quests.subList(1, quests.size())) {
-                CompoundTag t = new CompoundTag();
-                com.questclusters.platform.Ftbq.write(q, t);
-                for (String k : changed) {
-                    Tag v = after.get(k);
-                    if (v == null) t.remove(k);
-                    else t.put(k, v.copy());
-                }
-                com.questclusters.platform.Ftbq.read(q, t);
-                q.clearCachedData();
-                Ftbq.sendEdit(q);
-            }
+            if (changed.isEmpty()) return;
+            CompoundTag set = new CompoundTag();
+            for (String k : changed) if (after.contains(k)) set.put(k, after.get(k).copy());
+            EditorActions.editQuestData(quests.stream().map(q -> q.id).toList(), set,
+                    changed.stream().filter(k -> !after.contains(k)).toList(), new EditorPatch());
         });
         first.fillConfigGroup(first.createSubGroup(group));
         new EditConfigScreen(group).openGui();
@@ -66,10 +56,12 @@ public final class BulkEdit {
         for (TaskType type : TaskTypes.TYPES.values()) {
             out.add(new ContextMenuItem(type.getDisplayName(), type.getIconSupplier(), b ->
                     type.getGuiProvider().openCreationGui(screen.questPanel, quests.get(0), task -> {
+                        List<Task> copies = new ArrayList<>();
                         for (Quest q : quests) {
                             Task copy = QuestObjectBase.copy(task, () -> type.createTask(0L, q));
-                            if (copy != null) com.questclusters.platform.Ftbq.create(copy);
+                            if (copy != null) copies.add(copy);
                         }
+                        Ftbq.createAll(copies);
                     })));
         }
         return out;

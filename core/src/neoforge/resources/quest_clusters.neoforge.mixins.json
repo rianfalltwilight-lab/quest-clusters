@@ -4,6 +4,7 @@
   "package": "com.questclusters.mixin.neoforge",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "HistoryStackMixin",
     "TranslationManagerAccessor"
   ],
   "injectors": {

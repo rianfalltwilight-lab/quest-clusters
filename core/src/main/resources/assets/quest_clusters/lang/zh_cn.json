@@ -120,6 +120,8 @@
   "quest_clusters.settlement.summary_nodes": "达成节点 %s 个",
   "quest_clusters.settlement.edit_hint": "右键：编辑结算页",
   "quest_clusters.event.score": "设置「%s」的评分/节点",
+  "quest_clusters.event.limits": "修改「%s」的次数限制",
+  "quest_clusters.event.personal": "修改「%s」的个人任务设置",
   "quest_clusters.event.settlement": "编辑结算页",
   "quest_clusters.leaderboard.title": "排行榜",
   "quest_clusters.leaderboard.row": "#%s  %s —— %s 个任务，%s 分",
