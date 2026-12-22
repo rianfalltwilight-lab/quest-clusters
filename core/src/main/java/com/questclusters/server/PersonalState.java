@@ -91,6 +91,31 @@ public final class PersonalState {
         return s;
     }
 
+    /** The entries of {@code ids} and {@code rewards} ({@code inside}), or all the others. */
+    PersonalState part(Set<Long> ids, Set<Long> rewards, boolean inside) {
+        PersonalState s = copy();
+        s.progress.keySet().removeIf(id -> ids.contains(id) != inside);
+        s.started.keySet().removeIf(id -> ids.contains(id) != inside);
+        s.completed.keySet().removeIf(id -> ids.contains(id) != inside);
+        s.count.keySet().removeIf(id -> ids.contains(id) != inside);
+        s.repeat.keySet().removeIf(id -> ids.contains(id) != inside);
+        s.claimed.keySet().removeIf(k -> rewards.contains(k.id()) != inside);
+        return s;
+    }
+
+    /** This state plus the entries of another one that this one does not have. */
+    PersonalState with(PersonalState other) {
+        if (other == null || other.isEmpty()) return this;
+        PersonalState s = other.copy();
+        s.progress.putAll(progress);
+        s.started.putAll(started);
+        s.completed.putAll(completed);
+        s.count.putAll(count);
+        s.repeat.putAll(repeat);
+        s.claimed.putAll(claimed);
+        return s;
+    }
+
     public boolean isEmpty() {
         return progress.isEmpty() && started.isEmpty() && completed.isEmpty() && count.isEmpty() && repeat.isEmpty() && claimed.isEmpty();
     }

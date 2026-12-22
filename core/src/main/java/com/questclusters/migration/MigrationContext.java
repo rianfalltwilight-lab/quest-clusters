@@ -22,6 +22,7 @@ public final class MigrationContext {
     private final Path configFolder;
     @Nullable
     private final Object questFile;
+    private final boolean bookComplete;
     private final List<String> report = new ArrayList<>();
     private Map<String, CompoundTag> rawChapters;
 
@@ -31,9 +32,19 @@ public final class MigrationContext {
      * @param questFile    the loaded FTB Quests file (null in unit tests)
      */
     public MigrationContext(Path questsFolder, Path configFolder, @Nullable Object questFile) {
+        this(questsFolder, configFolder, questFile, true);
+    }
+
+    /** @param bookComplete false if some chapter files could not be read: what they hold cannot be migrated yet */
+    public MigrationContext(Path questsFolder, Path configFolder, @Nullable Object questFile, boolean bookComplete) {
         this.questsFolder = questsFolder;
         this.configFolder = configFolder;
         this.questFile = questFile;
+        this.bookComplete = bookComplete;
+    }
+
+    public boolean bookComplete() {
+        return bookComplete;
     }
 
     public Path questsFolder() {

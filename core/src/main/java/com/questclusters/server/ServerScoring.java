@@ -2,13 +2,12 @@ package com.questclusters.server;
 
 import com.questclusters.platform.Ftbq;
 import com.questclusters.platform.Net;
-import com.questclusters.QuestClusters;
+import com.questclusters.data.SafeFiles;
 import com.questclusters.data.ScoreCalc;
 import com.questclusters.data.ScoreEntry;
 import com.questclusters.data.ScoringNbt;
 import com.questclusters.data.SettlementSettings;
 import com.questclusters.net.ClusterPayloads;
-import dev.ftb.mods.ftblibrary.snbt.SNBT;
 import dev.ftb.mods.ftblibrary.snbt.SNBTCompoundTag;
 import dev.ftb.mods.ftbquests.events.ObjectCompletedEvent;
 import dev.ftb.mods.ftbquests.quest.BaseQuestFile;
@@ -23,7 +22,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -76,20 +74,16 @@ public final class ServerScoring {
         settings = SettlementSettings.DEFAULT;
         dirty = false;
         Path p = path(file);
-        if (p != null && Files.exists(p)) {
-            SNBTCompoundTag tag = SNBT.read(p);
-            if (tag != null) {
-                ScoringNbt.readEntries(tag).forEach((id, e) -> {
-                    if (file.getBase(id) instanceof Quest) {
-                        ENTRIES.put(id, e);
-                    } else {
-                        dirty = true; // quest gone since last start: drop (undo history doesn't survive restarts)
-                    }
-                });
-                settings = ScoringNbt.readSettings(tag);
-            } else {
-                QuestClusters.LOGGER.error("Could not parse {}", p);
-            }
+        SNBTCompoundTag tag = p == null ? null : SafeFiles.read(p);
+        if (tag != null) {
+            ScoringNbt.readEntries(tag).forEach((id, e) -> {
+                if (file.getBase(id) instanceof Quest || !BookHealth.complete()) {
+                    ENTRIES.put(id, e);
+                } else {
+                    dirty = true; // quest gone since last start: drop (undo history doesn't survive restarts)
+                }
+            });
+            settings = ScoringNbt.readSettings(tag);
         }
         broadcast();
     }
@@ -98,14 +92,7 @@ public final class ServerScoring {
         if (!dirty) return;
         Path p = path(file);
         if (p == null) return;
-        try {
-            Files.createDirectories(p.getParent());
-            SNBTCompoundTag tag = (SNBTCompoundTag) ScoringNbt.write(ENTRIES, settings, SNBTCompoundTag::new);
-            SNBT.write(p, tag);
-            dirty = false;
-        } catch (Exception e) {
-            QuestClusters.LOGGER.error("Failed to save {}", p, e);
-        }
+        dirty = !SafeFiles.write(p, ScoringNbt.write(ENTRIES, settings, SNBTCompoundTag::new));
     }
 
     static void unload() {

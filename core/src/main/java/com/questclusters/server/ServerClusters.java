@@ -28,6 +28,8 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public final class ServerClusters {
     private static final ClusterStore STORE = new ClusterStore();
+    /** Clusters of chapters FTB Quests could not load: out of play, but saved with the others until they are back. */
+    private static final List<QuestCluster> HELD = new ArrayList<>();
     private static boolean dirty;
     private static boolean pruneRequested;
     private static final com.questclusters.data.ClusterRevival REVIVAL = new com.questclusters.data.ClusterRevival();
@@ -49,14 +51,20 @@ public final class ServerClusters {
 
     public static void onQuestsLoaded(ServerQuestFile file) {
         Path folder = file.getFolder();
+        BookHealth.check(file);
         // other addons' leftovers are read from the raw files first, before anything re-saves them
         if (folder != null) {
             lastMigration = com.questclusters.migration.MigrationRunner.run(
-                    new com.questclusters.migration.MigrationContext(folder, net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get(), file),
+                    new com.questclusters.migration.MigrationContext(folder, net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get(), file, BookHealth.complete()),
                     com.questclusters.migration.MigrationRegistry.all(), System.currentTimeMillis());
             MigrationNotice.record(folder, lastMigration);
         }
-        STORE.replaceAll(folder == null ? List.of() : ClusterStorage.load(folder));
+        List<QuestCluster> clusters = folder == null ? new ArrayList<>() : ClusterStorage.load(folder);
+        HELD.clear();
+        if (!BookHealth.complete()) {
+            clusters.removeIf(c -> file.getChapter(c.chapterId()) == null && HELD.add(c));
+        }
+        STORE.replaceAll(clusters);
         dirty = false;
 
         ClusterPruner.Result r = ClusterPruner.prune(STORE, new FtbqMemberLookup(file));
@@ -84,8 +92,9 @@ public final class ServerClusters {
             runPrune(file);
         }
         if (dirty && file.getFolder() != null) {
-            ClusterStorage.save(file.getFolder(), STORE.all());
-            dirty = false;
+            List<QuestCluster> all = new ArrayList<>(STORE.all());
+            all.addAll(HELD);
+            dirty = !ClusterStorage.save(file.getFolder(), all);
         }
         ServerScoring.save(file);
         ServerLimits.save(file);
@@ -104,6 +113,7 @@ public final class ServerClusters {
         PersonalProgress.unload();
         com.questclusters.api.QuestBookHooks.fireUnloaded();
         STORE.clear();
+        HELD.clear();
         REVIVAL.clear();
         LAST_BOUNDS.clear();
         SKIP_FOLLOW.clear();

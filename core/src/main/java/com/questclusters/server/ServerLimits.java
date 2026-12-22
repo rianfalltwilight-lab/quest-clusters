@@ -1,11 +1,10 @@
 package com.questclusters.server;
 
-import com.questclusters.QuestClusters;
 import com.questclusters.data.ClaimLimits;
+import com.questclusters.data.SafeFiles;
 import com.questclusters.net.ClusterPayloads;
 import com.questclusters.platform.Ftbq;
 import com.questclusters.platform.Net;
-import dev.ftb.mods.ftblibrary.snbt.SNBT;
 import dev.ftb.mods.ftblibrary.snbt.SNBTCompoundTag;
 import dev.ftb.mods.ftbquests.quest.Quest;
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
@@ -18,7 +17,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 
@@ -45,26 +43,21 @@ public final class ServerLimits {
         LIMITS.clearRules();
         rulesDirty = false;
         Path p = rulesPath(file);
-        if (p != null && Files.exists(p)) {
-            SNBTCompoundTag tag = SNBT.read(p);
-            if (tag != null) LIMITS.readRules(tag);
-            else QuestClusters.LOGGER.error("Could not parse {}", p);
+        SNBTCompoundTag rules = p == null ? null : SafeFiles.read(p);
+        if (rules != null) LIMITS.readRules(rules);
+        if (BookHealth.complete()) { // drop rules of quests and rewards that are gone
+            rulesDirty |= LIMITS.questRules().keySet().removeIf(id -> !(file.getBase(id) instanceof Quest));
+            rulesDirty |= LIMITS.rewardRules().keySet().removeIf(id -> !(file.getBase(id) instanceof Reward));
+            rulesDirty |= LIMITS.personalQuests().removeIf(id -> !(file.getBase(id) instanceof Quest));
+            rulesDirty |= LIMITS.batchRules().keySet().removeIf(id -> !(file.getBase(id) instanceof Quest));
         }
-        // drop rules of quests and rewards that are gone
-        rulesDirty |= LIMITS.questRules().keySet().removeIf(id -> !(file.getBase(id) instanceof Quest));
-        rulesDirty |= LIMITS.rewardRules().keySet().removeIf(id -> !(file.getBase(id) instanceof Reward));
-        rulesDirty |= LIMITS.personalQuests().removeIf(id -> !(file.getBase(id) instanceof Quest));
-        rulesDirty |= LIMITS.batchRules().keySet().removeIf(id -> !(file.getBase(id) instanceof Quest));
         // counts: only on the first load of this server (a /ftbquests reload must not lose unsaved counts)
         Path c = countsPath();
         if (!countsLoaded) {
             LIMITS.clearCounts();
             countsDirty = false;
-            if (c != null && Files.exists(c)) {
-                SNBTCompoundTag tag = SNBT.read(c);
-                if (tag != null) LIMITS.readCounts(tag);
-                else QuestClusters.LOGGER.error("Could not parse {}", c);
-            }
+            SNBTCompoundTag counts = c == null ? null : SafeFiles.read(c);
+            if (counts != null) LIMITS.readCounts(counts);
             countsLoaded = true;
         }
         MinecraftServer s = ServerLifecycleHooks.getCurrentServer();
@@ -76,13 +69,11 @@ public final class ServerLimits {
     static void save(ServerQuestFile file) {
         if (rulesDirty) {
             Path p = rulesPath(file);
-            if (p != null) write(p, LIMITS.writeRules(SNBTCompoundTag::new));
-            rulesDirty = false;
+            rulesDirty = p != null && !SafeFiles.write(p, LIMITS.writeRules(SNBTCompoundTag::new));
         }
         if (countsDirty) {
             Path c = countsPath();
-            if (c != null) write(c, LIMITS.writeCounts(SNBTCompoundTag::new));
-            countsDirty = false;
+            countsDirty = c != null && !SafeFiles.write(c, LIMITS.writeCounts(SNBTCompoundTag::new));
         }
     }
 
@@ -91,15 +82,6 @@ public final class ServerLimits {
         LIMITS.clearCounts();
         countsLoaded = false;
         rulesDirty = countsDirty = false;
-    }
-
-    private static void write(Path p, net.minecraft.nbt.CompoundTag tag) {
-        try {
-            Files.createDirectories(p.getParent());
-            SNBT.write(p, (SNBTCompoundTag) tag);
-        } catch (Exception e) {
-            QuestClusters.LOGGER.error("Failed to save {}", p, e);
-        }
     }
 
     private static Path rulesPath(ServerQuestFile file) {

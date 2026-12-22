@@ -57,6 +57,33 @@ class MigrationRunnerTest {
     }
 
     @Test
+    void migratesAgainOnceTheMissingChaptersAreReadable(@TempDir Path tmp) throws Exception {
+        Path quests = tmp.resolve("config/ftbquests/quests");
+        Files.createDirectories(quests);
+        List<String> calls = new ArrayList<>();
+        var ms = List.of(m("a", true, () -> {}, calls));
+        var r1 = MigrationRunner.run(new MigrationContext(quests, tmp, null, false), ms, 1_000L);
+        assertEquals(List.of("a"), r1.applied());
+        assertFalse(MigrationRunner.applied(quests).containsKey("a"), "part of the book was missing");
+        MigrationRunner.run(new MigrationContext(quests, tmp, null, true), ms, 2_000L);
+        MigrationRunner.run(new MigrationContext(quests, tmp, null, true), ms, 3_000L);
+        assertEquals(List.of("a", "a"), calls);
+    }
+
+    @Test
+    void failedBackupLeavesNoHalfZip(@TempDir Path tmp) throws Exception {
+        Path quests = tmp.resolve("ftbquests/quests");
+        Files.createDirectories(quests);
+        Path locked = quests.resolve("locked.snbt");
+        Files.writeString(locked, "{ }");
+        org.junit.jupiter.api.Assumptions.assumeTrue(locked.toFile().setReadable(false) && !Files.isReadable(locked));
+        assertThrows(java.io.IOException.class, () -> MigrationRunner.backup(quests, 1_000L, "test"));
+        try (var files = Files.list(MigrationRunner.backupFolder(quests))) {
+            assertTrue(files.noneMatch(p -> p.toString().endsWith(".zip")));
+        }
+    }
+
+    @Test
     void rawChapterKeysAreVisible(@TempDir Path tmp) throws Exception {
         Path quests = tmp.resolve("quests");
         Files.createDirectories(quests.resolve("chapters"));

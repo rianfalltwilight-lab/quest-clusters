@@ -1,9 +1,8 @@
 package com.questclusters.server;
 
-import com.questclusters.QuestClusters;
+import com.questclusters.data.SafeFiles;
 import com.questclusters.net.ClusterPayloads;
 import com.questclusters.platform.Net;
-import dev.ftb.mods.ftblibrary.snbt.SNBT;
 import dev.ftb.mods.ftblibrary.snbt.SNBTCompoundTag;
 import dev.ftb.mods.ftbquests.quest.BaseQuestFile;
 import dev.ftb.mods.ftbquests.quest.Quest;
@@ -17,12 +16,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -36,9 +33,13 @@ import java.util.UUID;
  * never hold anyone's personal state; members' states are kept in {@code <world>/data/quest_clusters_personal.snbt}.
  * Messages FTB Quests sends about a personal quest go only to the member whose state it is.
  * A member without a state of their own starts from the team's state from before the quest became personal.
+ * What members have for objects that are not personal right now (a chapter that could not be loaded, a deleted quest
+ * that an undo may bring back) stays in our file and counts again when the objects are back.
  */
 public final class PersonalProgress {
     private static final Map<UUID, PersonalState> STORE = new HashMap<>();
+    /** Members' entries for objects that are not personal (or not there) right now. */
+    private static final Map<UUID, PersonalState> INACTIVE = new HashMap<>();
     private static Set<Long> ids = Set.of(), rewards = Set.of();
     private static boolean loaded, dirty;
     /** Depth of FTB Quests calls about a personal object: their messages go only to the member it belongs to. */
@@ -77,18 +78,15 @@ public final class PersonalProgress {
     static void load(ServerQuestFile file) {
         if (!loaded) {
             STORE.clear();
+            INACTIVE.clear();
             Path p = path();
-            if (p != null && Files.exists(p)) {
-                SNBTCompoundTag tag = SNBT.read(p);
-                if (tag != null) {
-                    for (String k : tag.getAllKeys()) {
-                        try {
-                            STORE.put(UUID.fromString(k), PersonalState.read(tag.getCompound(k)));
-                        } catch (IllegalArgumentException ignored) {
-                        }
+            SNBTCompoundTag tag = p == null ? null : SafeFiles.read(p);
+            if (tag != null) {
+                for (String k : tag.getAllKeys()) {
+                    try {
+                        STORE.put(UUID.fromString(k), PersonalState.read(tag.getCompound(k)));
+                    } catch (IllegalArgumentException ignored) {
                     }
-                } else {
-                    QuestClusters.LOGGER.error("Could not parse {}", p);
                 }
             }
             loaded = true;
@@ -103,21 +101,23 @@ public final class PersonalProgress {
         if (!dirty) return;
         Path p = path();
         if (p == null) return;
-        try {
-            Files.createDirectories(p.getParent());
-            SNBTCompoundTag tag = new SNBTCompoundTag();
-            STORE.forEach((id, s) -> {
-                if (!s.isEmpty()) tag.put(id.toString(), s.write(SNBTCompoundTag::new));
-            });
-            SNBT.write(p, tag);
-            dirty = false;
-        } catch (Exception e) {
-            QuestClusters.LOGGER.error("Failed to save {}", p, e);
-        }
+        SNBTCompoundTag tag = new SNBTCompoundTag();
+        everyone().forEach((id, s) -> {
+            if (!s.isEmpty()) tag.put(id.toString(), s.write(SNBTCompoundTag::new));
+        });
+        dirty = !SafeFiles.write(p, tag);
+    }
+
+    /** Every member's complete state. */
+    private static Map<UUID, PersonalState> everyone() {
+        Map<UUID, PersonalState> all = new HashMap<>(STORE);
+        INACTIVE.forEach((id, s) -> all.merge(id, s, PersonalState::with));
+        return all;
     }
 
     static void unload() {
         STORE.clear();
+        INACTIVE.clear();
         ids = Set.of();
         rewards = Set.of();
         loaded = dirty = false;
@@ -139,8 +139,21 @@ public final class PersonalProgress {
         Set<Long>[] o = objects(file, ServerLimits.limits().personalQuests());
         ids = o[0];
         rewards = o[1];
+        splitByUse();
         MinecraftServer s = ServerLifecycleHooks.getCurrentServer();
         if (s != null) s.getPlayerList().getPlayers().forEach(p -> sendTo(p, true));
+    }
+
+    /** Only entries of the personal objects may be swapped into a team's data; the others are put aside. */
+    private static void splitByUse() {
+        Map<UUID, PersonalState> all = everyone();
+        STORE.clear();
+        INACTIVE.clear();
+        all.forEach((id, s) -> {
+            PersonalState active = s.part(ids, rewards, true), rest = s.part(ids, rewards, false);
+            if (!rest.isEmpty()) INACTIVE.put(id, rest);
+            if (!active.isEmpty() || rest.isEmpty()) STORE.put(id, active);
+        });
     }
 
     /** Every team back to its own state (before the set of personal quests changes). */
@@ -244,7 +257,7 @@ public final class PersonalProgress {
         if (file == null) return false;
         TeamData td = file.getOrCreateTeamData(player);
         PersonalSlot slot = (PersonalSlot) td;
-        boolean had = STORE.remove(player.getUUID()) != null || player.getUUID().equals(slot.quest_clusters$loaded());
+        boolean had = STORE.remove(player.getUUID()) != null | INACTIVE.remove(player.getUUID()) != null || player.getUUID().equals(slot.quest_clusters$loaded());
         if (player.getUUID().equals(slot.quest_clusters$loaded())) {
             PersonalState.clear(td, ids, rewards);
             if (slot.quest_clusters$neutral() != null) slot.quest_clusters$neutral().copy().apply(td);

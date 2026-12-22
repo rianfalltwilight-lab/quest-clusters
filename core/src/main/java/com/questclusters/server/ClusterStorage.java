@@ -3,7 +3,7 @@ package com.questclusters.server;
 import com.questclusters.QuestClusters;
 import com.questclusters.data.ClusterNbt;
 import com.questclusters.data.QuestCluster;
-import dev.ftb.mods.ftblibrary.snbt.SNBT;
+import com.questclusters.data.SafeFiles;
 import dev.ftb.mods.ftblibrary.snbt.SNBTCompoundTag;
 
 import java.io.IOException;
@@ -43,14 +43,12 @@ public final class ClusterStorage {
         try (Stream<Path> files = Files.list(dir)) {
             files.filter(p -> p.getFileName().toString().endsWith(EXT)).sorted().forEach(p -> {
                 try {
-                    SNBTCompoundTag tag = SNBT.read(p);
-                    if (tag == null) {
-                        QuestClusters.LOGGER.error("Could not parse quest cluster file {}", p);
-                        return;
+                    SNBTCompoundTag tag = SafeFiles.read(p);
+                    if (tag != null) {
+                        out.addAll(ClusterNbt.readChapterFile(tag));
                     }
-                    out.addAll(ClusterNbt.readChapterFile(tag));
                 } catch (Exception e) {
-                    QuestClusters.LOGGER.error("Failed to read quest cluster file {}", p, e);
+                    SafeFiles.markUnreadable(p, e.toString());
                 }
             });
         } catch (IOException e) {
@@ -59,7 +57,8 @@ public final class ClusterStorage {
         return out;
     }
 
-    public static void save(Path questsFolder, Collection<QuestCluster> clusters) {
+    /** Returns false if something could not be written; nothing is deleted then. */
+    public static boolean save(Path questsFolder, Collection<QuestCluster> clusters) {
         Path dir = folder(questsFolder);
         Map<Long, List<QuestCluster>> byChapter = new LinkedHashMap<>();
         for (QuestCluster c : clusters) {
@@ -67,17 +66,16 @@ public final class ClusterStorage {
         }
 
         Set<String> written = new HashSet<>();
+        boolean ok = true;
         try {
-            if (!byChapter.isEmpty()) {
-                Files.createDirectories(dir);
-            }
             for (Map.Entry<Long, List<QuestCluster>> e : byChapter.entrySet()) {
                 String name = QuestCluster.idToString(e.getKey()) + EXT;
                 SNBTCompoundTag tag = (SNBTCompoundTag) ClusterNbt.writeChapterFile(e.getKey(), e.getValue(), SNBTCompoundTag::new);
-                if (!SNBT.write(dir.resolve(name), tag)) {
-                    QuestClusters.LOGGER.error("Failed to write quest cluster file {}", name);
-                }
+                ok &= SafeFiles.write(dir.resolve(name), tag);
                 written.add(name);
+            }
+            if (!ok) {
+                return false;
             }
 
             // chapters that no longer have clusters: remove their stale files (only our own *.snbt files)
@@ -87,13 +85,15 @@ public final class ClusterStorage {
                         String n = p.getFileName().toString();
                         if (n.endsWith(EXT) && !written.contains(n)
                                 && QuestCluster.idFromString(n.substring(0, n.length() - EXT.length())) != 0L) {
-                            Files.deleteIfExists(p);
+                            SafeFiles.deleteStale(p);
                         }
                     }
                 }
             }
         } catch (IOException e) {
             QuestClusters.LOGGER.error("Failed to save quest clusters to {}", dir, e);
+            return false;
         }
+        return true;
     }
 }

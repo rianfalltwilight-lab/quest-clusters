@@ -69,6 +69,16 @@ public final class DevSelfTest {
         check(ok, what);
     }
 
+    /** For module steps: was a system message with this translation key shown since {@link #clearChat}? */
+    public static boolean chatShown(String key) {
+        return SYSTEM_CHAT.stream().flatMap(c -> java.util.stream.Stream.concat(java.util.stream.Stream.of(c), c.getSiblings().stream()))
+                .anyMatch(c -> c.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t && t.getKey().equals(key));
+    }
+
+    public static void clearChat() {
+        SYSTEM_CHAT.clear();
+    }
+
     /** For module steps: the quest screen the self-test is using. */
     public static QuestScreen questScreen() {
         return screen;
@@ -100,6 +110,8 @@ public final class DevSelfTest {
         // ---------------------------------------------------------------- player view
         STEPS.add(() -> ready() ? 40 : -1);
         STEPS.add(() -> {
+            // somebody using the computer meanwhile must not pause the game
+            Minecraft.getInstance().options.pauseOnLostFocus = false;
             // long run: keep the test player safe from mobs and hunger
             var srv = Minecraft.getInstance().getSingleplayerServer();
             var me = Minecraft.getInstance().player.getUUID();
@@ -128,8 +140,7 @@ public final class DevSelfTest {
             check(mig != null && mig.backup() != null && java.nio.file.Files.exists(mig.backup()), "backup zip made before migrating: "
                     + (mig == null ? null : mig.backup()));
             // the admin (singleplayer owner) is told in chat, once; the stored notice is then gone
-            check(SYSTEM_CHAT.stream().anyMatch(c -> c.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t
-                    && t.getKey().equals("quest_clusters.migrate.notice.title")), "migration notice shown in chat on login");
+            check(chatShown("quest_clusters.migrate.notice.title"), "migration notice shown in chat on login");
             var folder = dev.ftb.mods.ftbquests.quest.ServerQuestFile.INSTANCE.getFolder();
             check(!java.nio.file.Files.exists(folder.resolve("quest_clusters").resolve("migration_notice.snbt")),
                     "migration notice cleared after it was shown");

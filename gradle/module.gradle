@@ -139,6 +139,8 @@ dependencies {
 
     // FTB Library's SNBT reader/writer is used by code under test
     modTest("dev.ftb.mods:${ld('ftb-library')}:${project.ftb_library_version}")
+    // plain data classes (QuestKey); anything that needs a running game does not work in unit tests
+    modTest("dev.ftb.mods:${ld('ftb-quests')}:${project.ftb_quests_version}")
     testImplementation(platform('org.junit:junit-bom:5.11.3'))
     testImplementation('org.junit.jupiter:junit-jupiter')
     testRuntimeOnly('org.junit.platform:junit-platform-launcher')

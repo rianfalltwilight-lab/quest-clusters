@@ -25,6 +25,7 @@ public final class QuestClusters {
 
     private QuestClusters(ModContext ctx) {
         com.questclusters.api.QuestBookHooks.register(com.questclusters.server.MigrationNotice.INSTANCE);
+        com.questclusters.api.QuestBookHooks.register(com.questclusters.server.BookHealth.INSTANCE);
         ClusterNetwork.register(ctx);
         com.questclusters.task.ClusterTask.init(); // register the "Complete quest cluster" task type early
         com.questclusters.server.ServerScoring.init();

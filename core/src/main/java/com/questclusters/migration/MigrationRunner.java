@@ -1,6 +1,6 @@
 package com.questclusters.migration;
 
-import dev.ftb.mods.ftblibrary.snbt.SNBT;
+import com.questclusters.data.SafeFiles;
 import dev.ftb.mods.ftblibrary.snbt.SNBTCompoundTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -55,13 +55,11 @@ public final class MigrationRunner {
     public static Map<String, Long> applied(Path questsFolder) {
         Map<String, Long> out = new LinkedHashMap<>();
         Path p = statePath(questsFolder);
-        if (Files.exists(p)) {
-            CompoundTag t = SNBT.read(p);
-            if (t != null) {
-                ListTag l = t.getList("applied", Tag.TAG_COMPOUND);
-                for (int i = 0; i < l.size(); i++) {
-                    out.put(l.getCompound(i).getString("id"), l.getCompound(i).getLong("time"));
-                }
+        CompoundTag t = SafeFiles.read(p);
+        if (t != null) {
+            ListTag l = t.getList("applied", Tag.TAG_COMPOUND);
+            for (int i = 0; i < l.size(); i++) {
+                out.put(l.getCompound(i).getString("id"), l.getCompound(i).getLong("time"));
             }
         }
         return out;
@@ -105,7 +103,7 @@ public final class MigrationRunner {
             try {
                 LOGGER.info("Running migration {}: {}", m.id(), m.description());
                 m.run(ctx);
-                applied.put(m.id(), now);
+                if (ctx.bookComplete()) applied.put(m.id(), now); // else again later, for the chapters that are missing now
                 ok.add(m.id());
             } catch (Exception e) {
                 LOGGER.error("Migration {} failed; the backup {} has the data from before", m.id(), backup, e);
@@ -123,11 +121,11 @@ public final class MigrationRunner {
         Path dir = backupFolder(questsFolder);
         Files.createDirectories(dir);
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date(now));
-        Path zip = dir.resolve("quests-" + stamp + "-" + reason + ".zip");
+        Path zip = dir.resolve("quests-" + stamp + "-" + reason + ".zip"), tmp = dir.resolve("backup.tmp");
         for (int i = 2; Files.exists(zip); i++) {
             zip = dir.resolve("quests-" + stamp + "-" + reason + "-" + i + ".zip");
         }
-        try (OutputStream os = Files.newOutputStream(zip); ZipOutputStream zos = new ZipOutputStream(os);
+        try (OutputStream os = Files.newOutputStream(tmp); ZipOutputStream zos = new ZipOutputStream(os);
              Stream<Path> files = Files.walk(questsFolder)) {
             for (Path f : files.filter(Files::isRegularFile).sorted().toList()) {
                 zos.putNextEntry(new ZipEntry(questsFolder.relativize(f).toString().replace('\\', '/')));
@@ -135,6 +133,7 @@ public final class MigrationRunner {
                 zos.closeEntry();
             }
         }
+        SafeFiles.moveOver(tmp, zip); // only complete backups count (and push out older ones)
         try (Stream<Path> old = Files.list(dir)) {
             List<Path> zips = old.filter(p -> p.getFileName().toString().endsWith(".zip"))
                     .sorted(Comparator.comparing((Path p) -> p.getFileName().toString()).reversed()).toList();
@@ -156,11 +155,6 @@ public final class MigrationRunner {
             list.add(t);
         });
         root.put("applied", list);
-        try {
-            Files.createDirectories(statePath(questsFolder).getParent());
-            SNBT.write(statePath(questsFolder), root);
-        } catch (IOException e) {
-            LOGGER.error("Could not write migration state", e);
-        }
+        SafeFiles.write(statePath(questsFolder), root);
     }
 }

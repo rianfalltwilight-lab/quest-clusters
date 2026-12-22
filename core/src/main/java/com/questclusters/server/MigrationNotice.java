@@ -50,12 +50,7 @@ public final class MigrationNotice implements QuestBookHooks.Listener {
         if (result.backup() != null) {
             t.putString("backup", result.backup().getFileName().toString());
         }
-        try {
-            Files.createDirectories(path(questsFolder).getParent());
-            SNBT.write(path(questsFolder), t);
-        } catch (IOException e) {
-            com.questclusters.QuestClusters.LOGGER.warn("Could not store the migration notice: {}", e.toString());
-        }
+        com.questclusters.data.SafeFiles.write(path(questsFolder), t);
     }
 
     private static ListTag list(List<String> ids) {
