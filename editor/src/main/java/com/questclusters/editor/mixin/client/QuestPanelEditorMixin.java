@@ -46,14 +46,22 @@ public abstract class QuestPanelEditorMixin {
     private void quest_clusters_editor$smartGuidesSnapOnDraw(net.minecraft.client.gui.GuiGraphics g,
                                                              dev.ftb.mods.ftblibrary.ui.Theme theme,
                                                              int x, int y, int w, int h, CallbackInfo ci) {
-        com.questclusters.editor.client.gui.SmartGuidesHud.snapMovingSelection((QuestPanel) (Object) this);
+        quest_clusters_editor$snap();
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private void quest_clusters_editor$snap() {
+        com.questclusters.editor.client.gui.FloatingPanel.GUIDES.input(() -> {
+            com.questclusters.editor.client.gui.SmartGuidesHud.snapMovingSelection((QuestPanel) (Object) this);
+            return false;
+        });
     }
 
     @Inject(method = "mousePressed", at = @At("HEAD"))
     private void quest_clusters_editor$smartGuidesSnapOnPlace(dev.ftb.mods.ftblibrary.ui.input.MouseButton button,
                                                               org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
         com.questclusters.editor.client.gui.QuestChainHud.beginCanvasFrame();
-        com.questclusters.editor.client.gui.SmartGuidesHud.snapMovingSelection((QuestPanel) (Object) this);
+        quest_clusters_editor$snap();
     }
 
     /**

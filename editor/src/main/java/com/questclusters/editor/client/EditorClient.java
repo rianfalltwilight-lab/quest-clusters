@@ -37,6 +37,7 @@ public final class EditorClient {
             com.questclusters.editor.client.gui.NavigatorHud.clear();
             com.questclusters.editor.client.gui.QuestChainHud.clear();
             com.questclusters.editor.client.gui.DirectoryClipboard.clear();
+            com.questclusters.editor.client.gui.FloatingPanel.reset();
         });
         if (System.getProperty("quest_clusters.devtest") != null) {
             EditorDevTest.register();

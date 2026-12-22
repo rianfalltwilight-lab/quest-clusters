@@ -35,7 +35,7 @@ public final class RouteTrackerHud {
     public static void register() {
         if (registered) return;
         registered = true;
-        ClientGuiEvent.RENDER_HUD.register((graphics, delta) -> renderHud(graphics));
+        ClientGuiEvent.RENDER_HUD.register((graphics, delta) -> FloatingPanel.ROUTE_TRACKER.draw(graphics, () -> renderHud(graphics)));
     }
 
     public static void clear() {
@@ -53,6 +53,7 @@ public final class RouteTrackerHud {
     }
 
     public static void track(long questId) {
+        FloatingPanel.ROUTE_TRACKER.opened();
         trackedQuestId = questId;
         completedCelebrateUntilMs = 0L;
     }

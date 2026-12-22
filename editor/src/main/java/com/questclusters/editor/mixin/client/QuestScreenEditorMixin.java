@@ -1,6 +1,13 @@
 package com.questclusters.editor.mixin.client;
 
+import com.questclusters.editor.client.CanvasEdit;
 import com.questclusters.editor.client.ClientEditor;
+import com.questclusters.editor.client.gui.FloatingPanel;
+import com.questclusters.editor.client.gui.LayersPanel;
+import com.questclusters.editor.client.gui.NavigatorHud;
+import com.questclusters.editor.client.gui.QuestChainHud;
+import com.questclusters.editor.client.gui.SmartGuidesHud;
+import com.questclusters.editor.client.gui.StyleEyedropper;
 import com.questclusters.mixin.client.QuestScreenAccessor;
 import dev.ftb.mods.ftblibrary.ui.Theme;
 import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
@@ -66,23 +73,23 @@ public abstract class QuestScreenEditorMixin {
     private void quest_clusters_editor$drawStudioOverlays(GuiGraphics g, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
         QuestScreen qs = (QuestScreen) (Object) this;
         int mx = qs.getMouseX(), my = qs.getMouseY();
-        com.questclusters.editor.client.gui.SmartGuidesHud.renderForeground(g, qs, mx, my);
-        com.questclusters.editor.client.gui.StyleEyedropper.renderForeground(g, qs, mx, my);
-        com.questclusters.editor.client.CanvasEdit.renderCutForeground(g, qs, mx, my);
-        com.questclusters.editor.client.gui.NavigatorHud.renderForeground(g, qs, mx, my);
-        com.questclusters.editor.client.gui.LayersPanel.renderForeground(g, qs, mx, my);
-        com.questclusters.editor.client.gui.QuestChainHud.renderForeground(g, qs, mx, my);
+        FloatingPanel.GUIDES.draw(g, () -> SmartGuidesHud.renderForeground(g, qs, mx, my));
+        FloatingPanel.EYEDROPPER.draw(g, () -> StyleEyedropper.renderForeground(g, qs, mx, my));
+        FloatingPanel.CUT.draw(g, () -> CanvasEdit.renderCutForeground(g, qs, mx, my));
+        FloatingPanel.NAVIGATOR.draw(g, () -> NavigatorHud.renderForeground(g, qs, mx, my));
+        FloatingPanel.LAYERS.draw(g, () -> LayersPanel.renderForeground(g, qs, mx, my));
+        FloatingPanel.CHAIN.draw(g, () -> QuestChainHud.renderForeground(g, qs, mx, my));
     }
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void quest_clusters_editor$studioKeys(dev.ftb.mods.ftblibrary.ui.input.Key key,
                                                   org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
         QuestScreen qs = (QuestScreen) (Object) this;
-        if (com.questclusters.editor.client.CanvasEdit.keyPressedCut(qs, key)
-                || com.questclusters.editor.client.gui.QuestChainHud.keyPressed(qs, key)
-                || com.questclusters.editor.client.gui.LayersPanel.keyPressed(qs, key)
-                || com.questclusters.editor.client.gui.NavigatorHud.keyPressed(qs, key)
-                || com.questclusters.editor.client.gui.StyleEyedropper.keyPressed(qs, key)) {
+        if (FloatingPanel.CUT.key(() -> CanvasEdit.keyPressedCut(qs, key))
+                || FloatingPanel.CHAIN.key(() -> QuestChainHud.keyPressed(qs, key))
+                || FloatingPanel.LAYERS.key(() -> LayersPanel.keyPressed(qs, key))
+                || FloatingPanel.NAVIGATOR.key(() -> NavigatorHud.keyPressed(qs, key))
+                || FloatingPanel.EYEDROPPER.key(() -> StyleEyedropper.keyPressed(qs, key))) {
             cir.setReturnValue(true);
         }
     }

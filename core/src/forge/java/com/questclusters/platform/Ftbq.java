@@ -13,6 +13,7 @@ import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 /** FTB Quests calls whose form differs between its 1.21.1 (2101) and 1.20.1 (2001) versions. */
@@ -287,8 +288,36 @@ public final class Ftbq {
         }
     }
 
+    // ------------------------------------------------------------------ texts by language: 1.20.1 has just one text each
+
+    /** Languages the quest book has texts in, and how many. Where texts have no language (1.20.1), empty. */
+    public static java.util.Map<String, Integer> textLanguages(BaseQuestFile file) {
+        return java.util.Map.of();
+    }
+
+    /** The language texts are shown and edited in here, then the one shown where that has no text. */
+    public static List<String> shownLanguages(BaseQuestFile file) {
+        return List.of();
+    }
+
+    public static void sendTexts(ServerQuestFile file, ServerPlayer player, java.util.Map<String, Integer> have) {
+    }
+
+    public static String titleIn(QuestObjectBase obj, String locale) {
+        return obj.getRawTitle();
+    }
+
+    public static String subtitleIn(dev.ftb.mods.ftbquests.quest.Quest quest, String locale) {
+        return quest.getRawSubtitle();
+    }
+
+    public static List<String> descriptionIn(dev.ftb.mods.ftbquests.quest.Quest quest, String locale) {
+        return quest.getRawDescription();
+    }
+
+    /** Runs the object's texts through {@code replacer} ({@code locales} is for 1.21.1). Returns how many texts changed. */
     public static int serverReplaceObjectText(ServerQuestFile file, QuestObjectBase obj,
-                                              Collection<String> candidateLocales,
+                                              Collection<String> locales,
                                               java.util.function.Function<String, String> replacer,
                                               boolean doTitle, boolean doSubtitle, boolean doDesc) {
         int changed = 0;

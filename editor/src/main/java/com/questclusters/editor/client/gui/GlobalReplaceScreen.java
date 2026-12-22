@@ -8,6 +8,7 @@ import com.questclusters.editor.data.BatchReplaceEngine;
 import com.questclusters.editor.mixin.QuestObjectIconAccessor;
 import com.questclusters.editor.server.DirectoryAndReplaceServer;
 import com.questclusters.mixin.client.QuestScreenAccessor;
+import com.questclusters.platform.Ftbq;
 import com.questclusters.platform.Rl;
 import dev.ftb.mods.ftblibrary.config.ItemStackConfig;
 import dev.ftb.mods.ftblibrary.config.ui.resource.SelectItemStackScreen;
@@ -35,6 +36,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -42,7 +45,12 @@ import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Global & Chapter-Scoped Batch Find & Replace Workbench:
@@ -93,6 +101,24 @@ public final class GlobalReplaceScreen extends BaseScreen {
     private int totalMatches;
     private int scrollRow;
 
+    /** One text of the quest book in one language ("" where texts have none). */
+    private record BookText(Chapter chapter, Quest quest, QuestObjectBase object, Field field, int line, String locale, String text) {
+    }
+
+    private enum Field {
+        CHAPTER_TITLE, TITLE, SUBTITLE, DESC, TASK_TITLE
+    }
+
+    /** Every text of the book, read once: searching happens on every key press. */
+    private List<BookText> texts = List.of();
+    /** Languages the book has texts in, with their number of texts; empty where texts have no language. */
+    private Map<String, Integer> languages = Map.of();
+    /** The languages that are searched and replaced in; no other language is touched. */
+    private final Set<String> chosen = new LinkedHashSet<>();
+    private boolean languagesTouched;
+    private final Map<String, Integer> languageMatches = new HashMap<>();
+    private final Map<String, int[]> languageBoxes = new LinkedHashMap<>();
+
     private final int[] BTN_CLOSE = new int[4];
     private final int[] TAB_TEXT = new int[4];
     private final int[] TAB_ITEM = new int[4];
@@ -117,8 +143,67 @@ public final class GlobalReplaceScreen extends BaseScreen {
         this.bookScope = this.currentChapter == null;
         // Pre-populate bookScope = true by default for global replace convenience
         this.bookScope = true;
+        readTexts();
         rebuildPreview();
+        requestAllLanguages();
         last = this;
+    }
+
+    /** A client only has the texts of its own languages; the others are needed to show what replacing in them would do. */
+    private void requestAllLanguages() {
+        if (languages.isEmpty()) return;
+        CompoundTag have = new CompoundTag();
+        languages.forEach(have::putInt);
+        CompoundTag req = new CompoundTag();
+        req.put("have", have);
+        EditorActions.send(DirectoryAndReplaceServer.ACTION_TEXTS, req);
+    }
+
+    private void readTexts() {
+        ClientQuestFile file = ClientQuestFile.INSTANCE;
+        if (file == null) return;
+        languages = Ftbq.textLanguages(file);
+        if (!languagesTouched) {
+            // what the book shows here: the editing language, or the fallback if the book is not in that one at all
+            chosen.clear();
+            Ftbq.shownLanguages(file).stream().filter(languages::containsKey).findFirst().ifPresent(chosen::add);
+        }
+        List<BookText> out = new ArrayList<>();
+        for (String locale : languages.isEmpty() ? List.of("") : List.copyOf(languages.keySet())) {
+            for (Chapter ch : file.getAllChapters()) {
+                addText(out, ch, null, ch, Field.CHAPTER_TITLE, 0, locale, Ftbq.titleIn(ch, locale));
+                for (Quest q : ch.getQuests()) {
+                    addText(out, ch, q, q, Field.TITLE, 0, locale, Ftbq.titleIn(q, locale));
+                    addText(out, ch, q, q, Field.SUBTITLE, 0, locale, Ftbq.subtitleIn(q, locale));
+                    List<String> lines = Ftbq.descriptionIn(q, locale);
+                    for (int i = 0; i < lines.size(); i++) addText(out, ch, q, q, Field.DESC, i + 1, locale, lines.get(i));
+                    for (Task t : q.getTasks()) addText(out, ch, q, t, Field.TASK_TITLE, 0, locale, Ftbq.titleIn(t, locale));
+                }
+            }
+        }
+        texts = out;
+    }
+
+    private static void addText(List<BookText> out, Chapter ch, Quest q, QuestObjectBase o, Field f, int line, String locale, String text) {
+        if (text != null && !text.isEmpty()) out.add(new BookText(ch, q, o, f, line, locale, text));
+    }
+
+    /** Languages searched and replaced in; empty where texts have no language. */
+    public Set<String> chosenLanguages() {
+        return Set.copyOf(chosen);
+    }
+
+    /** Matches per language, chosen or not. */
+    public Map<String, Integer> languageMatches() {
+        return Map.copyOf(languageMatches);
+    }
+
+    public void chooseLanguage(String locale, boolean on) {
+        languagesTouched = true;
+        if (on ? chosen.add(locale) : chosen.remove(locale)) {
+            scrollRow = 0;
+            rebuildPreview();
+        }
     }
 
     public List<PreviewHit> preview() {
@@ -136,6 +221,7 @@ public final class GlobalReplaceScreen extends BaseScreen {
         this.replaceText = replace == null ? "" : replace;
         this.caseSensitive = caseSens;
         this.scrollRow = 0;
+        readTexts();
         rebuildPreview();
     }
 
@@ -151,6 +237,7 @@ public final class GlobalReplaceScreen extends BaseScreen {
     public void rebuildPreview() {
         preview.clear();
         totalMatches = 0;
+        languageMatches.clear();
         ClientQuestFile file = ClientQuestFile.INSTANCE;
         if (file == null) return;
 
@@ -159,54 +246,32 @@ public final class GlobalReplaceScreen extends BaseScreen {
 
         if (!itemMode) {
             if (findText.isEmpty()) return;
-            String kChTitle = kind("chapter_title");
-            String kTitle = kind("title");
-            String kSubtitle = kind("subtitle");
-            String kTaskTitle = kind("task_title");
             String kClTitle = kind("cluster_title");
             String kClSub = kind("cluster_subtitle");
-            for (Chapter ch : chapters) {
-                String chName = ch.getTitle().getString();
-                if (scope == null && doTitle && !ch.getRawTitle().isEmpty()) {
-                    var r = BatchReplaceEngine.replaceText(ch.getRawTitle(), findText, replaceText, caseSensitive);
-                    if (r.replacements() > 0) {
-                        addHit(ch.id, 0L, ch.getIcon(), chName, kChTitle, ch.getRawTitle(), r.text(), r.replacements());
-                    }
-                }
-                for (Quest q : ch.getQuests()) {
-                    String qLoc = chName + " › " + q.getTitle().getString();
-                    if (doTitle && !q.getRawTitle().isEmpty()) {
-                        var r = BatchReplaceEngine.replaceText(q.getRawTitle(), findText, replaceText, caseSensitive);
-                        if (r.replacements() > 0) {
-                            addHit(ch.id, q.id, q.getIcon(), qLoc, kTitle, q.getRawTitle(), r.text(), r.replacements());
-                        }
-                    }
-                    if (doSubtitle && !q.getRawSubtitle().isEmpty()) {
-                        var r = BatchReplaceEngine.replaceText(q.getRawSubtitle(), findText, replaceText, caseSensitive);
-                        if (r.replacements() > 0) {
-                            addHit(ch.id, q.id, q.getIcon(), qLoc, kSubtitle, q.getRawSubtitle(), r.text(), r.replacements());
-                        }
-                    }
-                    if (doDesc) {
-                        List<String> lines = q.getRawDescription();
-                        for (int i = 0; i < lines.size(); i++) {
-                            var r = BatchReplaceEngine.replaceText(lines.get(i), findText, replaceText, caseSensitive);
-                            if (r.replacements() > 0) {
-                                addHit(ch.id, q.id, q.getIcon(), qLoc, kind("desc", i + 1), lines.get(i), r.text(), r.replacements());
-                            }
-                        }
-                    }
-                    if (doTitle) {
-                        for (Task t : q.getTasks()) {
-                            if (!t.getRawTitle().isEmpty()) {
-                                var r = BatchReplaceEngine.replaceText(t.getRawTitle(), findText, replaceText, caseSensitive);
-                                if (r.replacements() > 0) {
-                                    addHit(ch.id, q.id, t.getIcon(), qLoc, kTaskTitle, t.getRawTitle(), r.text(), r.replacements());
-                                }
-                            }
-                        }
-                    }
-                }
+            for (BookText t : texts) {
+                if (scope != null && t.chapter() != scope) continue;
+                boolean wanted = switch (t.field()) {
+                    case CHAPTER_TITLE -> doTitle && scope == null;
+                    case TITLE, TASK_TITLE -> doTitle;
+                    case SUBTITLE -> doSubtitle;
+                    case DESC -> doDesc;
+                };
+                if (!wanted) continue;
+                var r = BatchReplaceEngine.replaceText(t.text(), findText, replaceText, caseSensitive);
+                if (r.replacements() == 0) continue;
+                languageMatches.merge(t.locale(), r.replacements(), Integer::sum);
+                if (!languages.isEmpty() && !chosen.contains(t.locale())) continue;
+                String kind = switch (t.field()) {
+                    case CHAPTER_TITLE -> kind("chapter_title");
+                    case TITLE -> kind("title");
+                    case TASK_TITLE -> kind("task_title");
+                    case SUBTITLE -> kind("subtitle");
+                    case DESC -> kind("desc", t.line());
+                };
+                if (languages.size() > 1) kind += " · " + t.locale();
+                String where = t.chapter().getTitle().getString() + (t.quest() == null ? "" : " › " + t.quest().getTitle().getString());
+                addHit(t.chapter().id, t.quest() == null ? 0L : t.quest().id, t.object().getIcon(), where, kind,
+                        t.text(), r.text(), r.replacements());
             }
             if (doClusters) {
                 for (QuestCluster c : ClientClusters.store().all()) {
@@ -318,7 +383,9 @@ public final class GlobalReplaceScreen extends BaseScreen {
             req.putBoolean("do_subtitle", doSubtitle);
             req.putBoolean("do_desc", doDesc);
             req.putBoolean("do_clusters", doClusters);
-            req.putString("locale", Minecraft.getInstance().getLanguageManager().getSelected());
+            ListTag locales = new ListTag();
+            chosen.forEach(l -> locales.add(StringTag.valueOf(l)));
+            req.put("locales", locales);
         } else {
             req.putString("old_item", BatchReplaceEngine.normalizeItemId(oldItemText));
             req.putString("new_item", BatchReplaceEngine.normalizeItemId(newItemText));
@@ -347,6 +414,11 @@ public final class GlobalReplaceScreen extends BaseScreen {
     public void drawBackground(GuiGraphics g, Theme theme, int x, int y, int w, int h) {
         Font font = Minecraft.getInstance().font;
         int mx = getMouseX(), my = getMouseY();
+        ClientQuestFile file = ClientQuestFile.INSTANCE;
+        if (file != null && !languages.equals(Ftbq.textLanguages(file))) { // the other languages arrived
+            readTexts();
+            rebuildPreview();
+        }
 
         // Window frame
         g.fill(x + 3, y + 3, x + w + 3, y + h + 3, 0x77000000);
@@ -449,9 +521,34 @@ public final class GlobalReplaceScreen extends BaseScreen {
             placeCheck(g, font, OPT_BOXES[3], ox, optY, "opt_icons", doIcons, mx, my);
         }
 
-        // Row 5: Live Diff Preview List
+        // Languages: only the ones checked are searched and replaced in; the numbers are their matches
         listX = x + 8;
         listY = optY + 17;
+        languageBoxes.clear();
+        if (!itemMode && languages.size() > 1) {
+            int lx = x + 8, rows = 1;
+            String label = Component.translatable("quest_clusters_editor.replace.languages").getString();
+            g.drawString(font, label, lx, listY + 3, 0xFFC2CEDE, false);
+            lx += font.width(label) + 5;
+            for (String locale : languageOrder()) {
+                int n = languageMatches.getOrDefault(locale, 0);
+                String chip = (chosen.contains(locale) ? "☑ " : "☐ ") + locale + (n > 0 ? " " + n : "");
+                int cw = font.width(chip) + 8;
+                if (lx + cw > x + w - 8) {
+                    if (++rows > (h < 215 ? 2 : 3)) break; // leaves room for the preview in a small window
+                    lx = x + 8;
+                    listY += 15;
+                }
+                int[] box = new int[4];
+                setBox(box, lx, listY, cw, 13);
+                languageBoxes.put(locale, box);
+                drawPill(g, font, box, chip, chosen.contains(locale), mx, my, 0x772680EB);
+                lx += cw + 3;
+            }
+            listY += 17;
+        }
+
+        // Row 5: Live Diff Preview List
         listW = w - 16;
         listH = Math.max(ROW_H * 2, y + h - 25 - listY);
         listRowsCap = Math.max(1, listH / ROW_H);
@@ -518,6 +615,14 @@ public final class GlobalReplaceScreen extends BaseScreen {
                 totalMatches, preview.size()).getString();
         g.drawString(font, font.plainSubstrByWidth(summary, Math.max(40, ACT_EXECUTE[0] - 12 - x)),
                 x + 8, ay + 4, totalMatches > 0 ? 0xFFFFD86B : 0xFF8A96A8, false);
+    }
+
+    /** The languages shown in the book first, then the others by name. */
+    private List<String> languageOrder() {
+        Set<String> out = new LinkedHashSet<>(Ftbq.shownLanguages(ClientQuestFile.INSTANCE));
+        out.addAll(languages.keySet());
+        out.retainAll(languages.keySet());
+        return List.copyOf(out);
     }
 
     private static void drawItemSlot(GuiGraphics g, int x, int y, ItemStack stack) {
@@ -631,6 +736,14 @@ public final class GlobalReplaceScreen extends BaseScreen {
                 playClickSound();
                 pickItem(true);
                 return true;
+            }
+
+            for (var e : languageBoxes.entrySet()) {
+                if (inside(mx, my, e.getValue())) {
+                    chooseLanguage(e.getKey(), !chosen.contains(e.getKey()));
+                    playClickSound();
+                    return true;
+                }
             }
 
             // Option toggles

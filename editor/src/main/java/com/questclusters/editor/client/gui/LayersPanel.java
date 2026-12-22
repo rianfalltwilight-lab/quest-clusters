@@ -5,6 +5,7 @@ import com.questclusters.client.ClientClusters;
 import com.questclusters.client.ClusterViewState;
 import com.questclusters.client.gui.ClusterEditor;
 import com.questclusters.client.gui.ClusterIcon;
+import com.questclusters.client.gui.ScreenKeys;
 import com.questclusters.data.QuestCluster;
 import com.questclusters.editor.client.ClientEditor;
 import com.questclusters.editor.client.EditorActions;
@@ -104,8 +105,12 @@ public final class LayersPanel {
 
     public static void setOpen(boolean on) {
         open = on;
-        if (!on) searchFocused = false;
-        else QuestChainHud.setSidebarOpen(false);
+        if (!on) {
+            searchFocused = false;
+        } else {
+            FloatingPanel.LAYERS.opened();
+            QuestChainHud.setSidebarOpen(false);
+        }
     }
 
     public static void toggle() {
@@ -489,10 +494,10 @@ public final class LayersPanel {
     }
 
     public static boolean keyPressed(QuestScreen qs, Key key) {
-        if (ClientQuestFile.INSTANCE == null || !ClientQuestFile.INSTANCE.canEdit() || qs.anyModalPanelOpen()) {
+        if (ClientQuestFile.INSTANCE == null || !ClientQuestFile.INSTANCE.canEdit() || !ScreenKeys.onCanvas(qs)) {
             return false;
         }
-        if (key.is(GLFW.GLFW_KEY_F7) && !qs.isViewingQuest()) {
+        if (key.is(GLFW.GLFW_KEY_F7)) {
             toggle();
             playClick();
             return true;

@@ -1,5 +1,6 @@
 package com.questclusters.editor.mixin.client;
 
+import com.questclusters.client.gui.ScreenKeys;
 import com.questclusters.editor.client.desc.DescriptionLines;
 import com.questclusters.editor.client.desc.LineRender;
 import dev.ftb.mods.ftblibrary.ui.input.Key;
@@ -21,7 +22,7 @@ public abstract class CenterLineKeyMixin {
         var file = ClientQuestFile.INSTANCE;
         var view = screen.viewQuestPanel;
         var quest = view == null ? null : view.getViewedQuest();
-        if (file == null || !file.canEdit() || quest == null) return;
+        if (file == null || !file.canEdit() || quest == null || !ScreenKeys.onDetails(screen)) return;
         var info = LineRender.hovered(screen);
         if (info == null || info.questId() != quest.id || info.line() < 0 || info.line() >= quest.getRawDescription().size()) return;
         String raw = quest.getRawDescription().get(info.line());

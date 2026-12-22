@@ -3,7 +3,9 @@ package com.questclusters.editor.client.gui;
 import com.questclusters.client.ClientClusters;
 import com.questclusters.client.gui.ClusterBoxWidget;
 import com.questclusters.client.gui.ClusterWidgets;
+import com.questclusters.client.gui.ScreenKeys;
 import com.questclusters.data.QuestCluster;
+import com.questclusters.editor.client.EditorKeys;
 import com.questclusters.editor.data.QuestChainGraph;
 import com.questclusters.editor.data.QuestChainGraph.Role;
 import com.questclusters.editor.data.QuestChainGraph.Snapshot;
@@ -155,6 +157,7 @@ public final class QuestChainHud {
         if (questId == 0L || ClientQuestFile.INSTANCE == null || ClientQuestFile.INSTANCE.getQuest(questId) == null) {
             return;
         }
+        FloatingPanel.CHAIN.opened();
         targetQuestId = questId;
         sidebarOpen = true;
         scrollRow = 0;
@@ -179,7 +182,12 @@ public final class QuestChainHud {
         lastDimmedEdges = 0;
     }
 
+    /** The chain shown now; null without one, or if working it out failed (the spotlight is then closed). */
     public static Snapshot currentSnapshot() {
+        return FloatingPanel.CHAIN.compute(QuestChainHud::snapshot);
+    }
+
+    private static Snapshot snapshot() {
         ClientQuestFile file = ClientQuestFile.INSTANCE;
         if (file == null || targetQuestId == 0L) return null;
         if (file.getQuest(targetQuestId) == null) {
@@ -404,7 +412,15 @@ public final class QuestChainHud {
         g.pose().pushPose();
         g.pose().translate(0F, 0F, 280F);
         g.enableScissor(pX0, pY0, pX1, pY1);
+        try {
+            drawClusterSpotlight(g, panel, file, snap, pX0, pY0);
+        } finally {
+            g.disableScissor();
+        }
+        g.pose().popPose();
+    }
 
+    private static void drawClusterSpotlight(GuiGraphics g, QuestPanel panel, ClientQuestFile file, Snapshot snap, int pX0, int pY0) {
         float pulse = 0.78F + 0.22F * Mth.sin((System.currentTimeMillis() % 1400L) * ((float) Math.PI * 2F / 1400F));
         for (Widget w : panel.getWidgets()) {
             if (!(w instanceof ClusterBoxWidget box) || !box.shouldDraw()) continue;
@@ -431,9 +447,6 @@ public final class QuestChainHud {
                 lastHighlightedNodes++;
             }
         }
-
-        g.disableScissor();
-        g.pose().popPose();
     }
 
     private static void rebuildRows(ClientQuestFile file, Snapshot snap, Chapter activeChapter) {
@@ -694,22 +707,18 @@ public final class QuestChainHud {
 
     public static boolean keyPressed(QuestScreen qs, Key key) {
         if (ClientQuestFile.INSTANCE == null) return false;
-        var cp = ((QuestScreenAccessor) qs).quest_clusters$getChapterPanel();
-        if (LayersPanel.isSearchFocused()
-                || (cp != null && com.questclusters.client.gui.ChapterSearchWidgets.isSearchFocused(cp))) {
-            return false;
-        }
+        boolean onCanvas = EditorKeys.onCanvas(qs);
 
         // 'H': Highlight quest chain for viewed quest, hovered quest, hovered cluster, or single selected quest
         if (key.is(GLFW.GLFW_KEY_H) && !Screen.hasControlDown()) {
-            if (qs.isViewingQuest() && qs.viewQuestPanel != null && qs.viewQuestPanel.getViewedQuest() != null) {
+            if (ScreenKeys.onDetails(qs) && qs.viewQuestPanel.getViewedQuest() != null) {
                 Quest viewed = qs.viewQuestPanel.getViewedQuest();
                 qs.closeQuest();
                 focus(viewed.id);
                 playClick();
                 return true;
             }
-            if (!qs.anyModalPanelOpen()) {
+            if (onCanvas) {
                 Quest q = hoveredOrSelectedQuest(qs, false);
                 if (q != null) {
                     toggleFor(q.id);
@@ -729,8 +738,7 @@ public final class QuestChainHud {
         }
 
         // 'Esc' exits Spotlight cleanly before closing the quest book
-        if (key.is(GLFW.GLFW_KEY_ESCAPE) && isSpotlightActive()
-                && !qs.isViewingQuest() && !qs.anyModalPanelOpen() && !StyleEyedropper.isActive()) {
+        if (key.is(GLFW.GLFW_KEY_ESCAPE) && onCanvas && isSpotlightActive() && !StyleEyedropper.isActive()) {
             clearSpotlight();
             playClick();
             return true;

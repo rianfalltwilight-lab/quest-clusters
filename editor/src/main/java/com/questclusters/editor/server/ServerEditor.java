@@ -137,6 +137,10 @@ public final class ServerEditor implements QuestBookHooks.Listener {
             DirectoryAndReplaceServer.handleBatchReplace(player, file, data);
             return;
         }
+        if (DirectoryAndReplaceServer.ACTION_TEXTS.equals(action)) {
+            DirectoryAndReplaceServer.handleTexts(player, file, data);
+            return;
+        }
         com.questclusters.editor.data.EditorPatch patch = com.questclusters.editor.data.EditorPatch.read(data);
         if (patch == null || patch.isEmpty()) {
             QuestClustersEditor.LOGGER.warn("Rejected malformed editor change from {}", player.getGameProfile().getName());

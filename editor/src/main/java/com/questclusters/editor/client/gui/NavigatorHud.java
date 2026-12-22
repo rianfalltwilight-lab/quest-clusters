@@ -3,6 +3,7 @@ package com.questclusters.editor.client.gui;
 import com.questclusters.client.ClientClusters;
 import com.questclusters.data.QuestCluster;
 import com.questclusters.editor.EditorConfig;
+import com.questclusters.editor.client.EditorKeys;
 import com.questclusters.mixin.client.QuestPanelAccessor;
 import com.questclusters.mixin.client.QuestScreenAccessor;
 import dev.ftb.mods.ftblibrary.ui.input.Key;
@@ -76,7 +77,7 @@ public final class NavigatorHud {
     }
 
     public static boolean isVisible(QuestScreen qs) {
-        return EditorConfig.NAVIGATOR.get()
+        return EditorConfig.NAVIGATOR.get() && !FloatingPanel.NAVIGATOR.isOff()
                 && ClientQuestFile.INSTANCE != null && ClientQuestFile.INSTANCE.canEdit()
                 && !qs.isViewingQuest() && !qs.anyModalPanelOpen()
                 && ((QuestScreenAccessor) qs).quest_clusters$getSelectedChapter() != null;
@@ -403,11 +404,14 @@ public final class NavigatorHud {
 
     public static boolean keyPressed(QuestScreen qs, Key key) {
         if (ClientQuestFile.INSTANCE == null || !ClientQuestFile.INSTANCE.canEdit()
-                || qs.isViewingQuest() || qs.anyModalPanelOpen()) {
+                || !EditorKeys.onCanvas(qs)) {
             return false;
         }
         if (key.is(GLFW.GLFW_KEY_F8)) {
-            if (!EditorConfig.NAVIGATOR.get()) {
+            if (FloatingPanel.NAVIGATOR.isOff()) {
+                FloatingPanel.NAVIGATOR.opened();
+                setMinimized(false);
+            } else if (!EditorConfig.NAVIGATOR.get()) {
                 EditorConfig.NAVIGATOR.set(true);
                 EditorConfig.SPEC.save();
                 setMinimized(false);

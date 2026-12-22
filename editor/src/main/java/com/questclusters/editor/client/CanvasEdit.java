@@ -30,14 +30,17 @@ import java.util.UUID;
 
 /** Creating and editing special canvas elements; transforming and multi-copying selections. */
 public final class CanvasEdit {
-    public static final String CLIPBOARD_MARKER = "<quest-clusters-multi>";
-    public static final String CUT_CLIPBOARD_MARKER = "<quest-clusters-cut>";
 
     private record ClipEntry(long id, boolean quest, double dx, double dy) {
     }
 
     private static List<ClipEntry> clipboard = List.of();
     private static List<Long> cutClipboard = List.of();
+    /**
+     * What the last copy or cut of several objects put on the system clipboard. Pasting asks for exactly this text,
+     * so whatever was copied or cut last, here or in another program, is what Ctrl+V pastes.
+     */
+    private static String clipboardMark = "";
     private static final int[] CUT_CLOSE_BOX = new int[4];
 
     public static void clear() {
@@ -47,6 +50,16 @@ public final class CanvasEdit {
     }
 
     private CanvasEdit() {
+    }
+
+    /** Puts a text on the system clipboard that no earlier copy or cut used. */
+    private static void markClipboard(String kind) {
+        clipboardMark = "<quest-clusters-" + kind + " " + UUID.randomUUID() + ">";
+        Minecraft.getInstance().keyboardHandler.setClipboard(clipboardMark);
+    }
+
+    private static boolean clipboardIsOurs() {
+        return !clipboardMark.isEmpty() && clipboardMark.equals(Minecraft.getInstance().keyboardHandler.getClipboard());
     }
 
     private static Component tr(String key, Object... args) {
@@ -190,13 +203,13 @@ public final class CanvasEdit {
         for (Movable m : sel) out.add(new ClipEntry(m.getMovableID(), m instanceof Quest, m.getX() - minX, m.getY() - minY));
         clipboard = List.copyOf(out);
         cutClipboard = List.of();
-        Minecraft.getInstance().keyboardHandler.setClipboard(CLIPBOARD_MARKER);
+        markClipboard("copy");
         SimpleToast.info(tr("copy.done", out.size()), Component.empty());
         return true;
     }
 
     public static boolean hasMultiClipboard() {
-        return clipboard.size() > 1 && CLIPBOARD_MARKER.equals(Minecraft.getInstance().keyboardHandler.getClipboard());
+        return clipboard.size() > 1 && clipboardIsOurs();
     }
 
     public static int clipboardSize() {
@@ -245,23 +258,23 @@ public final class CanvasEdit {
             if (id != 0L && !clean.contains(id)) clean.add(id);
         }
         if (clean.isEmpty()) return false;
+        com.questclusters.editor.client.gui.FloatingPanel.CUT.opened();
         cutClipboard = List.copyOf(clean);
         clipboard = List.of();
-        Minecraft.getInstance().keyboardHandler.setClipboard(CUT_CLIPBOARD_MARKER);
+        markClipboard("cut");
         SimpleToast.info(tr("cut.done", cutClipboard.size()), tr("cut.hint"));
         return true;
     }
 
+    /** Whether pasting would move a cut selection. Copying anything after the cut, in any program, calls the cut off. */
     public static boolean hasCutClipboard() {
         if (cutClipboard.isEmpty()) return false;
-        String os = Minecraft.getInstance().keyboardHandler.getClipboard();
-        if (CLIPBOARD_MARKER.equals(os)) return false;
-        // If the user copied a single FTB Quests object ID (16 hex digits) after cutting, yield to native paste
-        if (os != null && os.length() == 16 && os.chars().allMatch(ch ->
-                (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F') || (ch >= 'a' && ch <= 'f'))) {
-            return false;
+        if (clipboardIsOurs()) return true;
+        // no text there: an image was copied, or another program keeps the clipboard locked for a moment
+        if (!Minecraft.getInstance().keyboardHandler.getClipboard().isEmpty()) {
+            cutClipboard = List.of();
         }
-        return true;
+        return false;
     }
 
     public static int cutSize() {
@@ -273,8 +286,9 @@ public final class CanvasEdit {
     }
 
     public static void clearCut() {
+        if (cutClipboard.isEmpty()) return;
         cutClipboard = List.of();
-        if (CUT_CLIPBOARD_MARKER.equals(Minecraft.getInstance().keyboardHandler.getClipboard())) {
+        if (clipboardIsOurs()) {
             Minecraft.getInstance().keyboardHandler.setClipboard("");
         }
     }
@@ -431,15 +445,18 @@ public final class CanvasEdit {
         g.pose().pushPose();
         g.pose().translate(0F, 0F, 385F);
         g.enableScissor(px0, py0, px0 + panel.width, py0 + panel.height);
-        for (var w : panel.getWidgets()) {
-            if (w instanceof dev.ftb.mods.ftbquests.client.gui.quests.QuestPositionableButton pb
-                    && w.shouldDraw() && cutClipboard.contains(pb.moveAndDeleteFocus().getMovableID())) {
-                int wx = px0 - (int) panel.getScrollX() + w.posX;
-                int wy = py0 - (int) panel.getScrollY() + w.posY;
-                g.renderOutline(wx - 2, wy - 2, w.width + 4, w.height + 4, 0xFFFFB830);
+        try {
+            for (var w : panel.getWidgets()) {
+                if (w instanceof dev.ftb.mods.ftbquests.client.gui.quests.QuestPositionableButton pb
+                        && w.shouldDraw() && cutClipboard.contains(pb.moveAndDeleteFocus().getMovableID())) {
+                    int wx = px0 - (int) panel.getScrollX() + w.posX;
+                    int wy = py0 - (int) panel.getScrollY() + w.posY;
+                    g.renderOutline(wx - 2, wy - 2, w.width + 4, w.height + 4, 0xFFFFB830);
+                }
             }
+        } finally {
+            g.disableScissor();
         }
-        g.disableScissor();
 
         // 2. Bottom-left pending-cut status chip
         var font = Minecraft.getInstance().font;
@@ -485,12 +502,7 @@ public final class CanvasEdit {
 
     public static boolean keyPressedCut(QuestScreen qs, dev.ftb.mods.ftblibrary.ui.input.Key key) {
         if (ClientQuestFile.INSTANCE == null || !ClientQuestFile.INSTANCE.canEdit()
-                || qs.isViewingQuest() || qs.anyModalPanelOpen()) {
-            return false;
-        }
-        var cp = ((QuestScreenAccessor) qs).quest_clusters$getChapterPanel();
-        if (com.questclusters.editor.client.gui.LayersPanel.isSearchFocused()
-                || (cp != null && com.questclusters.client.gui.ChapterSearchWidgets.isSearchFocused(cp))) {
+                || !EditorKeys.onCanvas(qs)) {
             return false;
         }
         if (key.is(org.lwjgl.glfw.GLFW.GLFW_KEY_X)
@@ -502,6 +514,7 @@ public final class CanvasEdit {
         if (key.is(org.lwjgl.glfw.GLFW.GLFW_KEY_V)
                 && net.minecraft.client.gui.screens.Screen.hasControlDown()
                 && !net.minecraft.client.gui.screens.Screen.hasShiftDown()
+                && !net.minecraft.client.gui.screens.Screen.hasAltDown()
                 && hasCutClipboard()) {
             Chapter ch = ((QuestScreenAccessor) qs).quest_clusters$getSelectedChapter();
             var xy = ((QuestScreenAccessor) qs).quest_clusters$invokeGetSnappedXY();

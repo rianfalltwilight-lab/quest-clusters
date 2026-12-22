@@ -136,6 +136,8 @@ final class EditorDevTest {
         DevSelfTest.addModuleSteps(chainSpotlightSteps());
         DevSelfTest.addModuleSteps(TransferDevTest.steps());
         DevSelfTest.addModuleSteps(DataSafetyDevTest.steps());
+        DevSelfTest.addModuleSteps(SlipDevTest.steps());
+        DevSelfTest.addModuleSteps(SlipDevTest.languageSteps());
         DevSelfTest.addModuleSteps(DevSelfTest.configScreenSteps("quest_clusters_editor", "qc_37_editor_settings", () -> List.of(
                 "quest_clusters_editor.configuration.title",
                 "quest_clusters_editor.configuration.render_kill_task_entity_models",

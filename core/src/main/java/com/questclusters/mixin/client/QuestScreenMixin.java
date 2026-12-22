@@ -4,6 +4,7 @@ import com.questclusters.client.ClusterViewState;
 import com.questclusters.client.gui.ClusterEditor;
 import com.questclusters.client.gui.ClusterWidgets;
 import com.questclusters.client.gui.ChapterSearchWidgets;
+import com.questclusters.client.gui.ScreenKeys;
 import dev.ftb.mods.ftblibrary.ui.Button;
 import dev.ftb.mods.ftblibrary.ui.ContextMenuItem;
 import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
@@ -29,7 +30,9 @@ public abstract class QuestScreenMixin {
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void quest_clusters$searchShortcut(dev.ftb.mods.ftblibrary.ui.input.Key key,
                                                org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
+        QuestScreen screen = (QuestScreen) (Object) this;
         if (key.is(org.lwjgl.glfw.GLFW.GLFW_KEY_F) && net.minecraft.client.gui.screens.Screen.hasControlDown()
+                && (ScreenKeys.onCanvas(screen) || ScreenKeys.onDetails(screen))
                 && ChapterSearchWidgets.focus(((QuestScreenAccessor) this).quest_clusters$getChapterPanel())) {
             cir.setReturnValue(true);
         }

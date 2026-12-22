@@ -7,6 +7,7 @@ import com.questclusters.data.ClusterStyle;
 import com.questclusters.data.QuestCluster;
 import com.questclusters.editor.client.ClientEditor;
 import com.questclusters.editor.client.EditorActions;
+import com.questclusters.editor.client.EditorKeys;
 import com.questclusters.editor.data.NodeKeys;
 import com.questclusters.editor.data.QuestExtras;
 import com.questclusters.mixin.client.QuestScreenAccessor;
@@ -72,6 +73,7 @@ public final class StyleEyedropper {
     }
 
     public static void setActive(boolean on) {
+        if (on) FloatingPanel.EYEDROPPER.opened();
         active = on;
     }
 
@@ -191,28 +193,27 @@ public final class StyleEyedropper {
     /** Keyboard handler: {@code I} samples hovered quest/cluster or toggles Eyedropper mode; {@code Esc} exits it. */
     public static boolean keyPressed(QuestScreen qs, Key key) {
         if (ClientQuestFile.INSTANCE == null || !ClientQuestFile.INSTANCE.canEdit()
-                || qs.isViewingQuest() || qs.anyModalPanelOpen()) {
+                || !EditorKeys.onCanvas(qs)) {
             return false;
         }
         if (active && key.is(GLFW.GLFW_KEY_ESCAPE)) {
             active = false;
             return true;
         }
-        if (key.is(GLFW.GLFW_KEY_I) && !Screen.hasControlDown() && !Screen.hasAltDown() && !Screen.hasShiftDown()
-                && !isAnyTextInputFocused(qs)) {
+        if (key.is(GLFW.GLFW_KEY_I) && !Screen.hasControlDown() && !Screen.hasAltDown() && !Screen.hasShiftDown()) {
             Quest hoveredQuest = hoveredQuest(qs.questPanel);
             QuestCluster hoveredCluster = hoveredQuest == null ? hoveredCluster(qs.questPanel) : null;
             if (hoveredQuest != null) {
                 sampleQuest(hoveredQuest);
-                active = true;
+                setActive(true);
                 return true;
             }
             if (hoveredCluster != null) {
                 sampleCluster(hoveredCluster);
-                active = true;
+                setActive(true);
                 return true;
             }
-            active = !active;
+            setActive(!active);
             if (active) playSampleSound();
             return true;
         }
@@ -343,12 +344,6 @@ public final class StyleEyedropper {
         g.drawCenteredString(font, "×", cx + 6, cy + 2, hoverClose ? 0xFFFFFFFF : 0xFF9AA4B2);
 
         g.pose().popPose();
-    }
-
-    private static boolean isAnyTextInputFocused(QuestScreen qs) {
-        var cp = ((QuestScreenAccessor) qs).quest_clusters$getChapterPanel();
-        return LayersPanel.isSearchFocused()
-                || (cp != null && com.questclusters.client.gui.ChapterSearchWidgets.isSearchFocused(cp));
     }
 
     private static Quest hoveredQuest(QuestPanel panel) {

@@ -48,8 +48,18 @@ import java.util.function.Function;
 public final class DirectoryAndReplaceServer {
     public static final String ACTION_DIRECTORY = "directory_plan";
     public static final String ACTION_BATCH_REPLACE = "batch_replace";
+    /** The client asks for the texts of all languages, to preview replacing in them. */
+    public static final String ACTION_TEXTS = "book_texts";
 
     private DirectoryAndReplaceServer() {
+    }
+
+    /** {@code have}: number of texts per language the client already has. */
+    public static void handleTexts(ServerPlayer player, ServerQuestFile file, CompoundTag req) {
+        CompoundTag tag = req.getCompound("have");
+        Map<String, Integer> have = new LinkedHashMap<>();
+        for (String locale : tag.getAllKeys()) have.put(locale, tag.getInt(locale));
+        Ftbq.sendTexts(file, player, have);
     }
 
     // ------------------------------------------------------------------ directory organizer
@@ -173,9 +183,8 @@ public final class DirectoryAndReplaceServer {
         boolean doSubtitle = req.getBoolean("do_subtitle");
         boolean doDesc = req.getBoolean("do_desc");
         boolean doClusters = req.getBoolean("do_clusters");
-        String clientLocale = req.getString("locale");
-
-        List<String> locales = clientLocale.isBlank() ? List.of() : List.of(clientLocale);
+        // exactly the languages chosen in the workbench: the preview shows these and no others
+        List<String> locales = req.getList("locales", Tag.TAG_STRING).stream().map(Tag::getAsString).distinct().toList();
         List<Chapter> chapters = scopeChapter != null ? List.of(scopeChapter) : file.getAllChapters();
         int[] matches = {0}, objects = {0};
 

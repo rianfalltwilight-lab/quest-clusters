@@ -32,9 +32,13 @@ public abstract class QuestButtonEditorMixin {
 
     @Inject(method = "draw", at = @At("TAIL"))
     private void quest_clusters_editor$spotlightOverlay(GuiGraphics g, Theme theme, int x, int y, int w, int h, CallbackInfo ci) {
-        if (!com.questclusters.editor.client.gui.QuestChainHud.isSpotlightActive()) {
-            return;
+        if (com.questclusters.editor.client.gui.QuestChainHud.isSpotlightActive()) {
+            com.questclusters.editor.client.gui.FloatingPanel.CHAIN.draw(g, () -> quest_clusters_editor$drawSpotlight(g, x, y, w, h));
         }
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private void quest_clusters_editor$drawSpotlight(GuiGraphics g, int x, int y, int w, int h) {
         var snap = com.questclusters.editor.client.gui.QuestChainHud.currentSnapshot();
         if (snap == null) return;
 

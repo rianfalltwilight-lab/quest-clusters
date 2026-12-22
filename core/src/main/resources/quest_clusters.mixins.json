@@ -16,6 +16,7 @@
     "BatchToastMixin"
   ],
   "client": [
+    "client.BaseScreenAccessor",
     "client.ChapterImageMenuMixin",
     "client.QuestPanelAccessor",
     "client.QuestScreenAccessor",

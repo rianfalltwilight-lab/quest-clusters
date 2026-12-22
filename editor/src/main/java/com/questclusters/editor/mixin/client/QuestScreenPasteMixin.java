@@ -1,5 +1,6 @@
 package com.questclusters.editor.mixin.client;
 
+import com.questclusters.editor.client.EditorKeys;
 import com.questclusters.editor.client.paste.PasteActions;
 import dev.ftb.mods.ftblibrary.ui.input.Key;
 import dev.ftb.mods.ftbquests.client.ClientQuestFile;
@@ -18,7 +19,7 @@ public abstract class QuestScreenPasteMixin {
     private void quest_clusters_editor$pasteImage(Key key, CallbackInfoReturnable<Boolean> cir) {
         QuestScreen self = (QuestScreen) (Object) this;
         if (key.is(GLFW.GLFW_KEY_V) && Screen.hasControlDown() && !Screen.hasShiftDown() && ClientQuestFile.INSTANCE != null
-                && ClientQuestFile.INSTANCE.canEdit() && !self.isViewingQuest() && PasteActions.maybeImage()
+                && ClientQuestFile.INSTANCE.canEdit() && EditorKeys.onCanvas(self) && PasteActions.maybeImage()
                 && PasteActions.pasteOnCanvas(self, true)) {
             cir.setReturnValue(true);
         }

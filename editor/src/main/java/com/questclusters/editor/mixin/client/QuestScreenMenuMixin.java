@@ -1,6 +1,7 @@
 package com.questclusters.editor.mixin.client;
 
 import com.questclusters.editor.client.CanvasEdit;
+import com.questclusters.editor.client.EditorKeys;
 import com.questclusters.editor.client.gui.EditorMenus;
 import com.questclusters.mixin.client.QuestScreenAccessor;
 import dev.ftb.mods.ftblibrary.ui.Button;
@@ -47,7 +48,7 @@ public abstract class QuestScreenMenuMixin {
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void quest_clusters_editor$transformKeys(Key key, CallbackInfoReturnable<Boolean> cir) {
         if (ClientQuestFile.INSTANCE == null || !ClientQuestFile.INSTANCE.canEdit() || !Screen.hasControlDown()
-                || Screen.hasShiftDown() == Screen.hasAltDown()) {
+                || Screen.hasShiftDown() == Screen.hasAltDown() || !EditorKeys.onCanvas((QuestScreen) (Object) this)) {
             return;
         }
         int mode;

@@ -233,78 +233,93 @@ public final class Ftbq {
         ).ifPresent(m -> file.getHistoryStack().addAndApply(file, m));
     }
 
-    public static int serverReplaceObjectText(ServerQuestFile file, QuestObjectBase obj,
-                                              Collection<String> candidateLocales,
+    // ------------------------------------------------------------------ texts by language
+
+    private static java.util.Map<String, dev.ftb.mods.ftbquests.quest.translation.TranslationTable> tables(BaseQuestFile file) {
+        return ((com.questclusters.mixin.neoforge.TranslationManagerAccessor) file.getTranslationManager()).quest_clusters$getTables();
+    }
+
+    /**
+     * Languages the quest book has texts in, and how many. On a client: those it was sent (its own, the fallback and
+     * English when it joins; all of them after {@link #sendTexts}). Where texts have no language (1.20.1), empty.
+     */
+    public static java.util.Map<String, Integer> textLanguages(BaseQuestFile file) {
+        java.util.Map<String, Integer> out = new java.util.TreeMap<>();
+        tables(file).forEach((locale, table) -> {
+            if (table.size() > 0) out.put(locale, table.size());
+        });
+        return out;
+    }
+
+    /** The language texts are shown and edited in here, then the one shown where that has no text. */
+    public static List<String> shownLanguages(BaseQuestFile file) {
+        return List.of(file.getLocale(), file.getFallbackLocale());
+    }
+
+    /** Sends the player the texts of every language they do not have completely ({@code have}: their textLanguages). */
+    public static void sendTexts(ServerQuestFile file, ServerPlayer player, java.util.Map<String, Integer> have) {
+        textLanguages(file).forEach((locale, size) -> {
+            if (!size.equals(have.get(locale))) file.getTranslationManager().sendTableToPlayer(player, locale);
+        });
+    }
+
+    /** The title in one language, without falling back to another; "" if it has none. */
+    public static String titleIn(QuestObjectBase obj, String locale) {
+        return textIn(obj, locale, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.TITLE);
+    }
+
+    public static String subtitleIn(dev.ftb.mods.ftbquests.quest.Quest quest, String locale) {
+        return textIn(quest, locale, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_SUBTITLE);
+    }
+
+    public static List<String> descriptionIn(dev.ftb.mods.ftbquests.quest.Quest quest, String locale) {
+        return quest.getQuestFile().getTranslationManager()
+                .getEntry(quest, locale, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_DESC).right().orElse(List.of());
+    }
+
+    private static String textIn(QuestObjectBase obj, String locale, dev.ftb.mods.ftbquests.quest.translation.TranslationKey key) {
+        return obj.getQuestFile().getTranslationManager().getEntry(obj, locale, key).left().orElse("");
+    }
+
+    /** Runs the object's texts in exactly these languages through {@code replacer}. Returns how many texts changed. */
+    public static int serverReplaceObjectText(ServerQuestFile file, QuestObjectBase obj, Collection<String> locales,
                                               java.util.function.Function<String, String> replacer,
                                               boolean doTitle, boolean doSubtitle, boolean doDesc) {
-        int changedFields = 0;
-        java.util.Set<String> locales = new java.util.LinkedHashSet<>();
-        if (candidateLocales != null) {
-            for (String loc : candidateLocales) {
-                if (loc != null && !loc.isBlank()) locales.add(loc.strip());
+        int changed = 0;
+        for (String locale : locales) {
+            if (doTitle && replaceText(file, obj, locale, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.TITLE,
+                    titleIn(obj, locale), replacer)) {
+                changed++;
+            }
+            if (!(obj instanceof dev.ftb.mods.ftbquests.quest.Quest quest)) continue;
+            if (doSubtitle && replaceText(file, obj, locale, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_SUBTITLE,
+                    subtitleIn(quest, locale), replacer)) {
+                changed++;
+            }
+            if (doDesc) {
+                List<String> old = descriptionIn(quest, locale);
+                List<String> lines = new java.util.ArrayList<>(old.size());
+                for (String line : old) lines.add(replacer.apply(line));
+                if (!lines.equals(old)) {
+                    dev.ftb.mods.ftbquests.quest.history.events.UpdateTranslation.create(file, obj, locale,
+                            dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_DESC, com.mojang.datafixers.util.Either.right(lines)
+                    ).ifPresent(e -> file.getHistoryStack().addAndApply(file, e));
+                    changed++;
+                }
             }
         }
-        locales.add(file.getFallbackLocale());
-        locales.add("en_us");
-        locales.add("zh_cn");
-        locales.add("zh_tw");
+        return changed;
+    }
 
-        var tm = file.getTranslationManager();
-        for (String loc : locales) {
-            if (doTitle) {
-                var cur = tm.getEntry(obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.TITLE)
-                        .left().filter(s -> !s.isEmpty());
-                if (cur.isPresent()) {
-                    String next = replacer.apply(cur.get());
-                    if (!next.equals(cur.get())) {
-                        dev.ftb.mods.ftbquests.quest.history.events.UpdateTranslation.create(
-                                file, obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.TITLE,
-                                com.mojang.datafixers.util.Either.left(next)
-                        ).ifPresent(e -> file.getHistoryStack().addAndApply(file, e));
-                        changedFields++;
-                    }
-                }
-            }
-            if (obj instanceof dev.ftb.mods.ftbquests.quest.Quest) {
-                if (doSubtitle) {
-                    var cur = tm.getEntry(obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_SUBTITLE)
-                            .left().filter(s -> !s.isEmpty());
-                    if (cur.isPresent()) {
-                        String next = replacer.apply(cur.get());
-                        if (!next.equals(cur.get())) {
-                            dev.ftb.mods.ftbquests.quest.history.events.UpdateTranslation.create(
-                                    file, obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_SUBTITLE,
-                                    com.mojang.datafixers.util.Either.left(next)
-                            ).ifPresent(e -> file.getHistoryStack().addAndApply(file, e));
-                            changedFields++;
-                        }
-                    }
-                }
-                if (doDesc) {
-                    var cur = tm.getEntry(obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_DESC)
-                            .right().filter(l -> !l.isEmpty());
-                    if (cur.isPresent()) {
-                        List<String> lines = new java.util.ArrayList<>(cur.get());
-                        boolean any = false;
-                        for (int i = 0; i < lines.size(); i++) {
-                            String nl = replacer.apply(lines.get(i));
-                            if (!nl.equals(lines.get(i))) {
-                                lines.set(i, nl);
-                                any = true;
-                            }
-                        }
-                        if (any) {
-                            dev.ftb.mods.ftbquests.quest.history.events.UpdateTranslation.create(
-                                    file, obj, loc, dev.ftb.mods.ftbquests.quest.translation.TranslationKey.QUEST_DESC,
-                                    com.mojang.datafixers.util.Either.right(lines)
-                            ).ifPresent(e -> file.getHistoryStack().addAndApply(file, e));
-                            changedFields++;
-                        }
-                    }
-                }
-            }
-        }
-        return changedFields;
+    private static boolean replaceText(ServerQuestFile file, QuestObjectBase obj, String locale,
+                                       dev.ftb.mods.ftbquests.quest.translation.TranslationKey key, String old,
+                                       java.util.function.Function<String, String> replacer) {
+        if (old.isEmpty()) return false;
+        String next = replacer.apply(old);
+        if (next.equals(old)) return false;
+        dev.ftb.mods.ftbquests.quest.history.events.UpdateTranslation.create(file, obj, locale, key,
+                com.mojang.datafixers.util.Either.left(next)).ifPresent(e -> file.getHistoryStack().addAndApply(file, e));
+        return true;
     }
 
     private static String uniqueChapterFilename(ServerQuestFile file, String title) {
