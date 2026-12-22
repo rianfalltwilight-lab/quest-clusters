@@ -88,7 +88,7 @@ public final class EditorMenus {
                         b -> DirectoryClipboard.pasteCutIntoGroup(gid)));
             }
             add.add(item("directory_outliner", Icons.BOOK, () -> new DirectoryOutlinerScreen(screen).openGui()));
-            add.add(item("global_replace", Icons.REFRESH, () -> new GlobalReplaceScreen(screen, false).openGui()));
+            add.add(item("global_replace", Icons.REFRESH, () -> new GlobalReplaceScreen(screen, ch).openGui()));
         } else if (object instanceof ChapterGroup cg) {
             add.addAll(groupMenuEntries(screen, cg));
         } else if (object instanceof Quest q) {
@@ -210,6 +210,11 @@ public final class EditorMenus {
     public static void selectionItems(List<ContextMenuItem> menu, QuestScreen screen) {
         if (!canEdit()) return;
         List<Movable> sel = selected(screen);
+        // FTB Quests opens this menu also for a selection of one
+        if (sel.size() == 1 && sel.get(0) instanceof QuestObjectBase o) {
+            objectItems(menu, screen, o);
+            return;
+        }
         List<ContextMenuItem> add = new ArrayList<>();
         if (sel.size() >= 2 && sel.stream().allMatch(m -> m instanceof Quest)) {
             List<Long> ids = sel.stream().map(Movable::getMovableID).toList();
@@ -386,14 +391,16 @@ public final class EditorMenus {
         }
         boolean ex = ClientEditor.book().excludedImages.contains(com.questclusters.platform.Ftbq.id(img));
         add.add(new ContextMenuItem(tr("box_select", state(ex)), Icons.SETTINGS, b -> EditorActions.setExcluded(List.of(com.questclusters.platform.Ftbq.id(img)), !ex)));
+        List<Movable> sel = selected(screen);
+        boolean inSelection = sel.size() >= 2 && sel.contains(img);
         long imgId = com.questclusters.platform.Ftbq.id(img);
-        if (imgId != 0L && img.getChapter() != null) {
+        // in a selection, the same two entries are there for all of it
+        if (!inSelection && imgId != 0L && img.getChapter() != null) {
             add.add(item("cut.single", Icons.RIGHT, () -> CanvasEdit.cutObjects(List.of(imgId))));
             add.add(ContextMenuItem.subMenu(tr("move_to_chapter"), Icons.RIGHT,
                     moveToChapterItems(screen, List.of(imgId), img.getChapter())));
         }
-        List<Movable> sel = selected(screen);
-        if (sel.size() >= 2 && sel.contains(img)) add.addAll(lineAndTransformItems(screen, sel));
+        if (inSelection) add.addAll(lineAndTransformItems(screen, sel));
         // the menu starts with a title and a separator: put ours after FTB Quests' own entries
         menu.add(ContextMenuItem.SEPARATOR);
         menu.addAll(add);
@@ -428,7 +435,10 @@ public final class EditorMenus {
         }
         if (CanvasEdit.hasMultiClipboard()) {
             add.add(new ContextMenuItem(tr("paste_many", CanvasEdit.clipboardSize()), Icons.ADD,
-                    b -> CanvasEdit.paste(ch, qx, qy, true)));
+                    b -> {
+                        com.questclusters.client.ClusterClipboard.onPaste(ch, qx, qy); // as when pasting with Ctrl+V
+                        CanvasEdit.paste(ch, qx, qy, true);
+                    }));
         }
         int selSize = selected(screen).size();
         if (selSize >= 2) {

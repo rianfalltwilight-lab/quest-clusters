@@ -287,6 +287,31 @@ public final class DirectoryOutlinerScreen extends BaseScreen {
         DirectoryClipboard.clear();
     }
 
+    /** Whether closing the screen now would lose something: any difference to the book as it is. */
+    public boolean hasUnsavedChanges() {
+        ClientQuestFile file = ClientQuestFile.INSTANCE;
+        if (file == null) return false;
+        List<ChapterGroup> current = List.copyOf(file.getChapterGroups());
+        if (current.size() != groups.size()) return true;
+        for (int i = 0; i < current.size(); i++) {
+            ChapterGroup cg = current.get(i);
+            GroupNode g = groups.get(i);
+            if (g.id != (cg.isDefaultGroup() ? 0L : cg.id)
+                    || !g.chapters.stream().map(c -> c.id).toList().equals(cg.getChapters().stream().map(c -> c.id).toList())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void close() {
+        if (hasUnsavedChanges()) {
+            openYesNo(Component.translatable("ftblibrary.unsaved_changes"), Component.empty(), questScreen::openGui);
+        } else {
+            questScreen.openGui();
+        }
+    }
+
     private GroupNode findGroup(long id) {
         for (GroupNode g : groups) {
             if (g.id == id) return g;
@@ -497,7 +522,7 @@ public final class DirectoryOutlinerScreen extends BaseScreen {
 
             if (inside(mx, my, BTN_CLOSE)) {
                 playClickSound();
-                questScreen.openGui();
+                close();
                 return true;
             }
             if (inside(mx, my, BTN_ALL)) {
@@ -743,10 +768,21 @@ public final class DirectoryOutlinerScreen extends BaseScreen {
     public boolean onClosedByKey(Key key) {
         if (inputFocused && !key.esc()) return false;
         if (super.onClosedByKey(key)) {
-            questScreen.openGui();
+            close();
             return true;
         }
         return false;
+    }
+
+    /** {@link #close} goes to the next screen itself: the library must not close that one again. */
+    @Override
+    public boolean shouldCloseOnEsc() {
+        return false;
+    }
+
+    @Override
+    public void onBack() { // Backspace
+        close();
     }
 
     private static void drawMiniTag(GuiGraphics g, Font font, int x, int y, int w, int h, String label,

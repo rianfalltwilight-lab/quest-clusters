@@ -20,7 +20,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Lets clusters travel with Quest Enhance's multi-select copy/paste (FTB Quests alone can only copy one object).
+ * Lets clusters travel with the multi-select copy/paste of the editor module (or of Quest Enhance): FTB Quests alone
+ * can only copy one object.
  * On copy we remember every cluster whose members are all selected; on paste we ask the server to rebuild them
  * around the new copies, one tick later so the server has already processed the copy requests.
  */
@@ -35,7 +36,7 @@ public final class ClusterClipboard {
     }
 
     private static boolean multiCopyAvailable() {
-        return ModList.get().isLoaded("quest_enhance");
+        return ModList.get().isLoaded("quest_clusters_editor") || ModList.get().isLoaded("quest_enhance");
     }
 
     /** Called before the screen copies its selection. */
@@ -63,7 +64,7 @@ public final class ClusterClipboard {
         }
     }
 
-    /** Quest Enhance copies quests and chapter images only. */
+    /** Only quests and chapter images are copied. */
     private static boolean copyable(long id) {
         return ClientQuestFile.INSTANCE.getBase(id) instanceof Quest || com.questclusters.platform.Ftbq.image(ClientQuestFile.INSTANCE, id) != null;
     }

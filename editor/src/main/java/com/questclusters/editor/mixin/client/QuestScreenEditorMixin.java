@@ -81,6 +81,12 @@ public abstract class QuestScreenEditorMixin {
         FloatingPanel.CHAIN.draw(g, () -> QuestChainHud.renderForeground(g, qs, mx, my));
     }
 
+    /** The next click in a book opened later should not paint a style picked long ago. What was picked is kept. */
+    @Inject(method = "onClosed", at = @At("TAIL"))
+    private void quest_clusters_editor$closed(CallbackInfo ci) {
+        StyleEyedropper.setActive(false);
+    }
+
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void quest_clusters_editor$studioKeys(dev.ftb.mods.ftblibrary.ui.input.Key key,
                                                   org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {

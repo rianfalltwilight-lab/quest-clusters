@@ -28,17 +28,24 @@ public final class Textures {
      * whatever the layout), read once from the resource manager; null if it can't be read.
      */
     public static int[] size(net.minecraft.resources.ResourceLocation rl) {
-        return TEXTURE_SIZES.computeIfAbsent(rl, k -> {
-            var rm = net.minecraft.client.Minecraft.getInstance().getResourceManager();
-            try (var in = rm.open(k);
-                 var img = com.mojang.blaze3d.platform.NativeImage.read(in)) {
-                int w = img.getWidth(), h = img.getHeight();
-                Animation a = readAnimation(k, w, h);
-                return new int[]{w, h, a != null ? a.frameHeight() : h};
-            } catch (Exception e) {
-                return null;
-            }
-        });
+        int[] size = TEXTURE_SIZES.get(rl);
+        if (size == null && !TEXTURE_SIZES.containsKey(rl)) {
+            size = readSize(rl);
+            TEXTURE_SIZES.put(rl, size); // also if there is none: it would be looked for again in every frame
+        }
+        return size;
+    }
+
+    private static int[] readSize(net.minecraft.resources.ResourceLocation rl) {
+        var rm = net.minecraft.client.Minecraft.getInstance().getResourceManager();
+        try (var in = rm.open(rl);
+             var img = com.mojang.blaze3d.platform.NativeImage.read(in)) {
+            int w = img.getWidth(), h = img.getHeight();
+            Animation a = readAnimation(rl, w, h);
+            return new int[]{w, h, a != null ? a.frameHeight() : h};
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /**

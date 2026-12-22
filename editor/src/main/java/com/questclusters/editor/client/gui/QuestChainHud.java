@@ -149,6 +149,11 @@ public final class QuestChainHud {
         }
     }
 
+    /** Width the open sidebar takes at the right edge (as drawn last), 0 if it is not there. */
+    public static int dockedWidth() {
+        return isSidebarOpen() ? pw : 0;
+    }
+
     public static int visibleRowCount() {
         return VISIBLE_ROWS.size();
     }
@@ -604,13 +609,15 @@ public final class QuestChainHud {
     // ------------------------------------------------------------------ input handling
 
     public static boolean mousePressed(QuestScreen qs, MouseButton button) {
-        if (!isSpotlightActive() || qs.isViewingQuest() || qs.anyModalPanelOpen()) {
+        if (ClientQuestFile.INSTANCE == null || qs.isViewingQuest() || qs.anyModalPanelOpen()) {
             return false;
         }
         int mx = qs.getMouseX(), my = qs.getMouseY();
 
         // 1. Folded top-right chip clicks
-        if (!sidebarOpen) {
+        if (!isSpotlightActive()) {
+            pw = pillW = 0; // left over from when it was last drawn
+        } else if (!sidebarOpen) {
             if (pillW > 0 && mx >= pillX && mx < pillX + pillW && my >= pillY && my < pillY + pillH) {
                 if (inside(mx, my, CLOSE_BOX)) {
                     clearSpotlight();
@@ -682,8 +689,10 @@ public final class QuestChainHud {
             return true; // swallow clicks inside panel backdrop
         }
 
-        // 3. Alt + Left-Click on any canvas QuestButton toggles/switches spotlight directly!
+        // 3. Alt + left click on a quest: spotlight on its chain, or off again. For editors that click opens the quest's
+        //    settings (FTB Quests), so they start the spotlight with H and only switch quests this way.
         if (button.isLeft() && Screen.hasAltDown() && !StyleEyedropper.isActive()
+                && (isSpotlightActive() || !ClientQuestFile.INSTANCE.canEdit())
                 && !((QuestScreenAccessor) qs).quest_clusters$isMovingObjects()) {
             Quest hovered = hoveredOrSelectedQuest(qs, true);
             if (hovered != null) {

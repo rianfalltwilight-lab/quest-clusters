@@ -50,12 +50,14 @@ public final class LinePresetsScreen extends AbstractButtonListScreen {
                 if (presets.size() >= LinePreset.MAX) {
                     return;
                 }
-                askName("", name -> pickImage("", true, texture -> {
-                    presets.add(new LinePreset(LinePreset.newId(), name, texture));
-                    changed = true;
-                }));
+                askName("", name -> pickImage("", true, texture -> add(name, texture)));
             }
         };
+    }
+
+    public void add(String name, String texture) {
+        presets.add(new LinePreset(LinePreset.newId(), name, texture));
+        changed = true;
     }
 
     /** Name first (a small text box over this screen), then the image (picking "None" uses the built-in line texture). */
@@ -117,6 +119,17 @@ public final class LinePresetsScreen extends AbstractButtonListScreen {
             return true;
         }
         return false;
+    }
+
+    /** {@link #doCancel} goes to the next screen itself: the library must not close that one again. */
+    @Override
+    public boolean shouldCloseOnEsc() {
+        return false;
+    }
+
+    @Override
+    public void onBack() { // Backspace
+        doCancel();
     }
 
     @Override

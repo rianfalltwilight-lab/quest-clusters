@@ -136,13 +136,21 @@ public final class GlobalReplaceScreen extends BaseScreen {
 
     private int listX, listY, listW, listH, listRowsCap;
 
+    /** For the whole book, or the chapter that is open. */
     public GlobalReplaceScreen(QuestScreen questScreen, boolean startInItemMode) {
+        this(questScreen, ((QuestScreenAccessor) questScreen).quest_clusters$getSelectedChapter(), startInItemMode, true);
+    }
+
+    /** Opened from the menu of a chapter: for that one, and the whole book on request. */
+    public GlobalReplaceScreen(QuestScreen questScreen, Chapter chapter) {
+        this(questScreen, chapter, false, false);
+    }
+
+    private GlobalReplaceScreen(QuestScreen questScreen, Chapter chapter, boolean startInItemMode, boolean wholeBook) {
         this.questScreen = questScreen;
-        this.currentChapter = ((QuestScreenAccessor) questScreen).quest_clusters$getSelectedChapter();
+        this.currentChapter = chapter;
         this.itemMode = startInItemMode;
-        this.bookScope = this.currentChapter == null;
-        // Pre-populate bookScope = true by default for global replace convenience
-        this.bookScope = true;
+        this.bookScope = wholeBook;
         readTexts();
         rebuildPreview();
         requestAllLanguages();
@@ -212,6 +220,11 @@ public final class GlobalReplaceScreen extends BaseScreen {
 
     public int totalMatches() {
         return totalMatches;
+    }
+
+    /** The chapter to search, 0 for the whole book. */
+    public long scopeChapter() {
+        return !bookScope && currentChapter != null ? currentChapter.id : 0L;
     }
 
     public void configureTextMode(boolean entireBook, String find, String replace, boolean caseSens) {
@@ -374,7 +387,7 @@ public final class GlobalReplaceScreen extends BaseScreen {
         if (!canExecute()) return;
         CompoundTag req = new CompoundTag();
         req.putString("mode", itemMode ? "item" : "text");
-        req.putLong("scope_chapter", (!bookScope && currentChapter != null) ? currentChapter.id : 0L);
+        req.putLong("scope_chapter", scopeChapter());
         if (!itemMode) {
             req.putString("find", findText);
             req.putString("replace", replaceText);
