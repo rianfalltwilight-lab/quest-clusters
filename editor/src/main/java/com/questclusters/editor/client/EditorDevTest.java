@@ -785,6 +785,7 @@ final class EditorDevTest {
         String[] replacedWord = new String[2];
         dev.ftb.mods.ftbquests.quest.task.ItemTask[] targetItemTask = new dev.ftb.mods.ftbquests.quest.task.ItemTask[1];
         String[] targetItemSwap = new String[2];
+        int[] itemsReplaced = new int[1];
         return List.of(
                 () -> {
                     editMode(true);
@@ -849,8 +850,8 @@ final class EditorDevTest {
                                 if (rl != null) {
                                     targetItemTask[0] = it;
                                     targetItemSwap[0] = rl.toString();
-                                    targetItemSwap[1] = "minecraft:emerald".equals(targetItemSwap[0])
-                                            ? "minecraft:diamond" : "minecraft:emerald";
+                                    // an item the test book does not use, so that swapping back restores it exactly
+                                    targetItemSwap[1] = "minecraft:nether_star";
                                 }
                             }
                         }
@@ -884,6 +885,7 @@ final class EditorDevTest {
                     var rep = com.questclusters.editor.client.gui.GlobalReplaceScreen.last;
                     if (rep != null && targetItemTask[0] != null) {
                         rep.configureItemMode(true, targetItemSwap[0], targetItemSwap[1]);
+                        itemsReplaced[0] = rep.totalMatches();
                         DevSelfTest.moduleCheck(rep.totalMatches() >= 1 && rep.canExecute(),
                                 "phase3: GlobalReplaceScreen item preview matched " + targetItemSwap[0]
                                         + " (" + rep.totalMatches() + ")");
@@ -900,7 +902,23 @@ final class EditorDevTest {
                             "phase3: GlobalReplaceScreen item batch replace updated ItemTask ("
                                     + targetItemSwap[0] + " -> " + actualItem + ")");
                     com.questclusters.editor.client.gui.DirectoryClipboard.clear();
-                    return 10;
+
+                    // 4. Swap it back: the checks of other modules that run after these read the same book
+                    var rep = com.questclusters.editor.client.gui.GlobalReplaceScreen.last;
+                    if (rep != null && it != null) {
+                        rep.configureItemMode(true, targetItemSwap[1], targetItemSwap[0]);
+                        DevSelfTest.moduleCheck(rep.totalMatches() == itemsReplaced[0],
+                                "phase3: exactly the replaced items are swapped back (" + rep.totalMatches() + " of " + itemsReplaced[0] + ")");
+                        rep.executeReplace();
+                    }
+                    return 35;
+                },
+                () -> {
+                    var it = targetItemTask[0];
+                    String actualItem = it == null ? ""
+                            : String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(it.getItemStack().getItem()));
+                    DevSelfTest.moduleCheck(actualItem.equals(targetItemSwap[0]), "phase3: test book has its item back (" + actualItem + ")");
+                    return 5;
                 });
     }
 
