@@ -5,10 +5,12 @@ import com.questclusters.api.QuestBookHooks;
 import com.questclusters.editor.QuestClustersEditor;
 import com.questclusters.editor.data.BookExtras;
 import com.questclusters.editor.data.CanvasElement;
-import com.questclusters.editor.data.ChapterExtras;
 import com.questclusters.editor.data.ExtrasNbt;
+import com.questclusters.editor.data.ExtrasPruner;
+import com.questclusters.editor.data.HeldExtras;
 import com.questclusters.editor.data.NodeKeys;
 import com.questclusters.editor.net.EditorNetwork;
+import com.questclusters.server.BookHealth;
 import dev.ftb.mods.ftbquests.quest.BaseQuestFile;
 import dev.ftb.mods.ftbquests.quest.Chapter;
 import dev.ftb.mods.ftbquests.quest.ChapterImage;
@@ -19,14 +21,19 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Server copy of the editor data: loaded with the quest book, pruned and saved with it, synced to players. */
 public final class ServerEditor implements QuestBookHooks.Listener {
     public static final ServerEditor INSTANCE = new ServerEditor();
     private static BookExtras book = new BookExtras();
+    /** Data of chapters FTB Quests could not load. */
+    private static HeldExtras held = new HeldExtras();
+    /** Brings data back with its objects (undo of a delete or move). */
+    private static final ExtrasPruner PRUNER = new ExtrasPruner();
     private static boolean dirty;
     private static CompoundTag syncCache;
     private static int pruneCountdown;
@@ -54,12 +61,14 @@ public final class ServerEditor implements QuestBookHooks.Listener {
 
     @Override
     public void loaded(ServerQuestFile file) {
-        book = EditorStorage.load(questsFolder(file));
-        dirty = false;
+        Map<Long, Long> home = new HashMap<>();
+        book = EditorStorage.load(questsFolder(file), home);
+        ExtrasPruner.Objects objects = objects(file);
+        held = BookHealth.complete() ? new HeldExtras()
+                : HeldExtras.take(book, home, objects::chapter, objects::quest, objects::image);
+        PRUNER.clear();
+        dirty = PRUNER.prune(book, objects, false, 0L);
         syncCache = null;
-        if (prune(file, book)) {
-            dirty = true;
-        }
         QuestClustersEditor.LOGGER.info("Editor data loaded: {} chapters, {} quests", book.chapters.size(), book.quests.size());
         if (file.server != null) {
             file.server.getPlayerList().getPlayers().forEach(ServerEditor::send);
@@ -68,17 +77,17 @@ public final class ServerEditor implements QuestBookHooks.Listener {
 
     @Override
     public void saving(ServerQuestFile file) {
-        prune(file, book);
-        if (!dirty) {
-            return;
+        dirty |= prune(file);
+        if (dirty) {
+            dirty = !EditorStorage.save(questsFolder(file), book, held, id -> chapterOf(file, id));
         }
-        EditorStorage.save(questsFolder(file), book, id -> chapterOf(file, id));
-        dirty = false;
     }
 
     @Override
     public void unloaded() {
         book = new BookExtras();
+        held = new HeldExtras();
+        PRUNER.clear();
         dirty = false;
         syncCache = null;
     }
@@ -90,9 +99,9 @@ public final class ServerEditor implements QuestBookHooks.Listener {
 
     @Override
     public void tick(ServerQuestFile file) {
-        if (++pruneCountdown >= 20) { // objects deleted in game: drop their data within a second
+        if (++pruneCountdown >= 20) { // objects deleted (or brought back) in game: their data follows within a second
             pruneCountdown = 0;
-            if (prune(file, book)) {
+            if (prune(file)) {
                 changed(file);
             }
         }
@@ -143,9 +152,12 @@ public final class ServerEditor implements QuestBookHooks.Listener {
         com.questclusters.platform.History.record(file, new EditorChangeEvent(patch, patch.snapshot(book), a));
     }
 
+    /**
+     * Applies a change or its undo. Nothing is pruned here: one undo step can bring back lines first and the quests
+     * they connect after that. The next prune (within a second, and before saving) sees the finished step.
+     */
     static void applyRaw(ServerQuestFile file, com.questclusters.editor.data.EditorPatch patch) {
         patch.applyTo(book);
-        prune(file, book);
         changed(file);
     }
 
@@ -162,30 +174,34 @@ public final class ServerEditor implements QuestBookHooks.Listener {
         return img != null ? img.getChapter().id : 0L;
     }
 
-    /** Drops data of objects that no longer exist. Returns true if anything changed. */
-    static boolean prune(BaseQuestFile file, BookExtras b) {
-        boolean changed = b.chapters.keySet().removeIf(id -> !(file.getBase(id) instanceof Chapter));
-        changed |= b.quests.keySet().removeIf(id -> !(file.getBase(id) instanceof Quest));
-        changed |= b.excludedImages.removeIf(id -> com.questclusters.platform.Ftbq.image(file, id) == null);
-        for (var e : b.chapters.entrySet()) {
-            Chapter chapter = (Chapter) file.getBase(e.getKey());
-            ChapterExtras c = e.getValue();
-            changed |= c.prerequisites.removeIf(id -> !(file.getBase(id) instanceof Quest));
-            Set<String> nodes = nodesOf(chapter);
-            for (int i = c.decorativeLines.size() - 1; i >= 0; i--) {
-                List<String> line = c.decorativeLines.get(i);
-                changed |= line.removeIf(n -> !nodes.contains(n));
-                if (line.size() < 2) {
-                    c.decorativeLines.remove(i);
-                    changed = true;
-                }
-            }
-            changed |= c.hiddenLines.removeIf(h -> !nodes.contains(h.source()) || !nodes.contains(h.dependency()));
-            changed |= c.nodeLinePresets.keySet().removeIf(n -> !nodes.contains(n));
-        }
-        changed |= b.chapters.values().removeIf(ChapterExtras::isEmpty);
+    /** Puts back data whose objects returned, drops data of objects that are gone. True if anything changed. */
+    static boolean prune(BaseQuestFile file) {
+        ExtrasPruner.Objects objects = objects(file);
+        long now = System.currentTimeMillis();
+        boolean changed = PRUNER.restore(book, objects, now);
+        changed |= PRUNER.prune(book, objects, true, now);
         if (changed) syncCache = null;
         return changed;
+    }
+
+    private static ExtrasPruner.Objects objects(BaseQuestFile file) {
+        return new ExtrasPruner.Objects() {
+            public boolean chapter(long id) {
+                return file.getBase(id) instanceof Chapter;
+            }
+
+            public boolean quest(long id) {
+                return file.getBase(id) instanceof Quest;
+            }
+
+            public boolean image(long id) {
+                return com.questclusters.platform.Ftbq.image(file, id) != null;
+            }
+
+            public Set<String> nodes(long chapter) {
+                return nodesOf((Chapter) file.getBase(chapter));
+            }
+        };
     }
 
     /** Every node key that exists on a chapter's canvas. */

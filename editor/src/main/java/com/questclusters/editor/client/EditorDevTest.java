@@ -35,7 +35,7 @@ final class EditorDevTest {
     private EditorDevTest() {
     }
 
-    private static void editMode(boolean on) {
+    static void editMode(boolean on) {
         var server = Minecraft.getInstance().getSingleplayerServer();
         var uuid = Minecraft.getInstance().player.getUUID();
         server.execute(() -> {
@@ -135,6 +135,7 @@ final class EditorDevTest {
         DevSelfTest.addModuleSteps(studioSuiteSteps());
         DevSelfTest.addModuleSteps(chainSpotlightSteps());
         DevSelfTest.addModuleSteps(TransferDevTest.steps());
+        DevSelfTest.addModuleSteps(DataSafetyDevTest.steps());
         DevSelfTest.addModuleSteps(DevSelfTest.configScreenSteps("quest_clusters_editor", "qc_37_editor_settings", () -> List.of(
                 "quest_clusters_editor.configuration.title",
                 "quest_clusters_editor.configuration.render_kill_task_entity_models",

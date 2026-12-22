@@ -36,7 +36,8 @@ public final class QuestEnhanceMigration implements Migration {
     @Override
     public void run(MigrationContext ctx) throws java.io.IOException {
         QuestEnhanceImport.Result r = QuestEnhanceImport.read(ctx.rawFileData(), ctx.rawChapters());
-        BookExtras existing = EditorStorage.load(ctx.questsFolder());
+        java.util.Map<Long, Long> home = new java.util.HashMap<>();
+        BookExtras existing = EditorStorage.load(ctx.questsFolder(), home);
         QuestEnhanceImport.mergeInto(r.book(), existing);
 
         // on disk first: the book may be reloaded from disk before FTB Quests saves the objects fixed below
@@ -48,7 +49,7 @@ public final class QuestEnhanceMigration implements Migration {
         for (String name : files) {
             java.nio.file.Path path = ctx.questsFolder().resolve("chapters").resolve(name + ".snbt");
             dev.ftb.mods.ftblibrary.snbt.SNBTCompoundTag raw = dev.ftb.mods.ftblibrary.snbt.SNBT.read(path);
-            if (raw != null && QuestEnhanceImport.fixLegacyClicks(raw) > 0 && !dev.ftb.mods.ftblibrary.snbt.SNBT.write(path, raw)) {
+            if (raw != null && QuestEnhanceImport.fixLegacyClicks(raw) > 0 && !com.questclusters.data.SafeFiles.write(path, raw)) {
                 throw new java.io.IOException("could not rewrite " + path);
             }
         }
@@ -65,15 +66,16 @@ public final class QuestEnhanceMigration implements Migration {
                 sf.markDirty();
             }
         }
-        // the importer runs before the module loads its data, so write the files now; ids of objects that are gone are
-        // dropped by the normal prune on load
+        // the importer runs before the module loads its data, so write the files now; data of objects that are gone
+        // stays in its file: the module drops it on load, unless its chapter just could not be read
         BaseQuestFile file = ctx.questFile() instanceof BaseQuestFile f ? f : null;
-        EditorStorage.save(ctx.questsFolder(), existing, id -> {
+        boolean saved = EditorStorage.save(ctx.questsFolder(), existing, new com.questclusters.editor.data.HeldExtras(), id -> {
             if (file == null) return 1L;
             if (file.getBase(id) instanceof dev.ftb.mods.ftbquests.quest.Quest q) return q.getChapter().id;
             ChapterImage img = com.questclusters.platform.Ftbq.image(file, id);
-            return img != null ? img.getChapter().id : 0L;
+            return img != null ? img.getChapter().id : home.getOrDefault(id, 0L);
         });
+        if (!saved) throw new java.io.IOException("could not write the editor data");
         ctx.log("imported " + r.stats() + (fixed > 0 ? "; restored " + fixed + " legacy canvas element(s)" : ""));
     }
 }

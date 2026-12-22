@@ -53,4 +53,15 @@ class Phase3RefactorTest {
         assertEquals(desired, sim);
         assertTrue(BatchReplaceEngine.planSwapsToOrder(desired, desired).isEmpty());
     }
+
+    @Test
+    void ignoringCaseKeepsPositionsWithSpecialLetters() {
+        // "İ" is one character, its lower case two: positions in a lower-cased copy do not fit the original
+        var r = BatchReplaceEngine.replaceText("İİİ Copper, İ COPPER!", "copper", "Tin", false);
+        assertEquals("İİİ Tin, İ Tin!", r.text());
+        assertEquals(2, r.replacements());
+        assertEquals("İİİİİ x", BatchReplaceEngine.replaceText("İİİİİ y", "Y", "x", false).text());
+        assertEquals("铜锭 a", BatchReplaceEngine.replaceText("铁锭 a", "铁锭", "铜锭", false).text());
+        assertEquals("aa", BatchReplaceEngine.replaceText("aaa", "aa", "a", true).text());
+    }
 }

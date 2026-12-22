@@ -1,5 +1,7 @@
 package com.questclusters.editor.server;
 
+import com.questclusters.data.SafeFiles;
+import com.questclusters.editor.QuestClustersEditor;
 import com.questclusters.editor.data.BookExtras;
 import com.questclusters.editor.data.ChapterBundle;
 import com.questclusters.editor.data.ExtrasNbt;
@@ -8,7 +10,6 @@ import com.questclusters.editor.data.NodeKeys;
 import com.questclusters.migration.MigrationRunner;
 import com.questclusters.platform.Rl;
 import com.questclusters.server.ClusterStorage;
-import dev.ftb.mods.ftblibrary.snbt.SNBT;
 import dev.ftb.mods.ftblibrary.snbt.SNBTCompoundTag;
 import dev.ftb.mods.ftbquests.quest.Chapter;
 import dev.ftb.mods.ftbquests.quest.ChapterGroup;
@@ -320,16 +321,13 @@ public final class ChapterTransfer {
         }).toList();
         if (!unknown.isEmpty()) notes.add(tr("unknown_items", String.join(", ", unknown)));
 
-        // ---- everything is checked: back up the book, then write
-        Path backup = MigrationRunner.backup(quests, System.currentTimeMillis(), "import");
-        notes.add(tr("backup", backup.getFileName().toString()));
-
+        // ---- read and merge every file first: one that cannot be read stops the import before anything is written
+        Map<Path, CompoundTag> changes = new LinkedHashMap<>(); // null: the file goes away
         Path chapters = quests.resolve("chapters");
-        Files.createDirectories(chapters);
         Path target = oldFile != null ? oldFile : unused(chapters, safeName(manifest.getString("filename"), hex));
         data.putString("filename", baseName(target));
-        save(target, data);
-        for (var e : tables.entrySet()) save(e.getKey(), e.getValue());
+        changes.put(target, data);
+        changes.putAll(tables);
 
         // translations
         Path lang = quests.resolve("lang");
@@ -343,22 +341,32 @@ public final class ChapterTransfer {
             ChapterBundle.removeTranslations(table, oldIds);
             CompoundTag part = parts.get("lang/" + locale);
             if (part != null) ChapterBundle.copyTranslations(part, translated, table);
-            if (!table.equals(before)) save(p, table);
+            if (!table.equals(before)) changes.put(p, table);
         }
 
-        sidecar(ClusterStorage.folder(quests).resolve(hex + ".snbt"), clusters);
+        // our per-chapter files, or none if the package has none
+        changes.put(ClusterStorage.folder(quests).resolve(hex + ".snbt"), clusters);
         CompoundTag editor = parts.get("editor.snbt");
         if (editor != null) editor.putString("chapter", hex);
-        sidecar(EditorStorage.folder(quests).resolve(hex + ".snbt"), editor);
-        mergePresets(EditorStorage.folder(quests).resolve(EditorStorage.BOOK_FILE), parts.get("presets.snbt"));
-        mergeScoring(ClusterStorage.folder(quests).resolve("scoring.snbt"), parts.get("scoring.snbt"), oldIds);
-        mergeLimits(ClusterStorage.folder(quests).resolve("limits.snbt"), parts.get("limits.snbt"), oldIds);
+        changes.put(EditorStorage.folder(quests).resolve(hex + ".snbt"), editor);
+        mergePresets(changes, EditorStorage.folder(quests).resolve(EditorStorage.BOOK_FILE), parts.get("presets.snbt"));
+        mergeScoring(changes, ClusterStorage.folder(quests).resolve("scoring.snbt"), parts.get("scoring.snbt"), oldIds);
+        mergeLimits(changes, ClusterStorage.folder(quests).resolve("limits.snbt"), parts.get("limits.snbt"), oldIds);
 
-        for (var e : pictures.entrySet()) {
+        // ---- everything is ready: back up the book, then write
+        String backup = MigrationRunner.backup(quests, System.currentTimeMillis(), "import").getFileName().toString();
+        notes.add(tr("backup", backup));
+        for (var e : pictures.entrySet()) { // only adds files that are not there yet
             Path p = imageFile(e.getKey().startsWith("images/legacy/"), e.getKey().substring(e.getKey().lastIndexOf('/') + 1));
             if (Files.exists(p)) continue;
             Files.createDirectories(p.getParent());
             Files.write(p, e.getValue());
+        }
+        try {
+            SafeFiles.writeAll(changes);
+        } catch (SafeFiles.WriteFailed e) {
+            QuestClustersEditor.LOGGER.error("Chapter import failed while writing", e);
+            throw new Refused(e.undone ? "undone" : "half_done", e.file.getFileName().toString(), backup);
         }
         return new Result(target, chapterId, notes);
     }
@@ -376,7 +384,7 @@ public final class ChapterTransfer {
         return found[0] != null ? found[0] : found[1];
     }
 
-    private static void mergePresets(Path bookFile, CompoundTag part) throws IOException, Refused {
+    private static void mergePresets(Map<Path, CompoundTag> changes, Path bookFile, CompoundTag part) throws IOException, Refused {
         if (part == null) return;
         BookExtras book = new BookExtras();
         CompoundTag old = readIfPresent(bookFile);
@@ -388,10 +396,10 @@ public final class ChapterTransfer {
                 added = true;
             }
         }
-        if (added) save(bookFile, ExtrasNbt.writeBook(book, SNBTCompoundTag::new));
+        if (added) changes.put(bookFile, ExtrasNbt.writeBook(book, SNBTCompoundTag::new));
     }
 
-    private static void mergeScoring(Path path, CompoundTag part, Set<Long> oldIds) throws IOException, Refused {
+    private static void mergeScoring(Map<Path, CompoundTag> changes, Path path, CompoundTag part, Set<Long> oldIds) throws IOException, Refused {
         CompoundTag root = readIfPresent(path);
         if (root == null && part == null) return;
         if (root == null) {
@@ -405,7 +413,7 @@ public final class ChapterTransfer {
         }
         if (part != null) merged.addAll(part.getList("quests", Tag.TAG_COMPOUND));
         root.put("quests", merged);
-        save(path, root);
+        changes.put(path, root);
     }
 
     /** The entries of limits.snbt for these objects ({@code keep}) or for all others; null if there are none. */
@@ -431,7 +439,7 @@ public final class ChapterTransfer {
         return any ? out : null;
     }
 
-    private static void mergeLimits(Path path, CompoundTag part, Set<Long> oldIds) throws IOException, Refused {
+    private static void mergeLimits(Map<Path, CompoundTag> changes, Path path, CompoundTag part, Set<Long> oldIds) throws IOException, Refused {
         CompoundTag old = readIfPresent(path);
         if (part == null && (old == null || oldIds.isEmpty())) return;
         CompoundTag root = old == null ? null : filterLimits(old, oldIds, false);
@@ -447,7 +455,7 @@ public final class ChapterTransfer {
             personal.addAll(part.getList("personal", Tag.TAG_STRING));
             root.put("personal", personal);
         }
-        save(path, root);
+        changes.put(path, root);
     }
 
     // ------------------------------------------------------------------ files
@@ -476,25 +484,17 @@ public final class ChapterTransfer {
         }
     }
 
-    private static CompoundTag read(Path p) throws IOException, Refused {
-        CompoundTag t = SNBT.read(p);
-        if (t == null) throw new Refused("unreadable", p.getFileName().toString());
-        return t;
+    private static CompoundTag read(Path p) throws Refused {
+        try {
+            return SafeFiles.parse(p);
+        } catch (Exception e) {
+            QuestClustersEditor.LOGGER.error("Could not read {}", p, e);
+            throw new Refused("unreadable", p.getFileName().toString());
+        }
     }
 
     private static CompoundTag readIfPresent(Path p) throws IOException, Refused {
         return Files.exists(p) ? read(p) : null;
-    }
-
-    private static void save(Path p, CompoundTag t) throws IOException {
-        Files.createDirectories(p.getParent());
-        if (!SNBT.write(p, (SNBTCompoundTag) t)) throw new IOException("could not write " + p);
-    }
-
-    /** Writes our per-chapter file, or removes the one of the replaced chapter. */
-    private static void sidecar(Path p, CompoundTag t) throws IOException {
-        if (t != null) save(p, t);
-        else Files.deleteIfExists(p);
     }
 
     private static CompoundTag compound(List<CompoundTag> tags) {
@@ -520,7 +520,7 @@ public final class ChapterTransfer {
 
     private static void put(ZipOutputStream out, Path work, String entry, CompoundTag t) throws IOException {
         Path tmp = work.resolve("part.snbt");
-        save(tmp, t);
+        SafeFiles.tryWrite(tmp, t);
         out.putNextEntry(new ZipEntry(entry));
         Files.copy(tmp, out);
         out.closeEntry();

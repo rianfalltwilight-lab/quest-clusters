@@ -1,7 +1,7 @@
 package com.questclusters.editor.perf;
 
+import com.questclusters.data.SafeFiles;
 import com.questclusters.editor.QuestClustersEditor;
-import dev.ftb.mods.ftblibrary.snbt.SNBT;
 import net.minecraft.nbt.CompoundTag;
 
 import java.nio.file.Path;
@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
  * Writes FTB Quests' team progress files off the server thread. The data is still captured on the server thread
  * (FTB Quests serialises it before calling write), so what is written is a consistent snapshot; only turning it into
  * text and the file I/O move to one background thread, which keeps writes in order. Pending writes are waited for
- * before the quest book unloads (server stop).
+ * before the quest book unloads (server stop) and before FTB Quests reads the files again (reload, chapter import).
  */
 public final class AsyncTeamSave {
     private static ExecutorService writer;
@@ -33,11 +33,7 @@ public final class AsyncTeamSave {
     }
 
     public static void write(Path file, CompoundTag snapshot) {
-        writer().execute(() -> {
-            if (!SNBT.write(file, snapshot)) {
-                QuestClustersEditor.LOGGER.error("Could not write team progress to {}", file);
-            }
-        });
+        writer().execute(() -> SafeFiles.write(file, snapshot));
     }
 
     /** Blocks until everything queued so far is written (at most 30 s). */

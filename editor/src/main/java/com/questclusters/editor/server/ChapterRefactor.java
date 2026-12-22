@@ -1,14 +1,12 @@
 package com.questclusters.editor.server;
 
 import com.questclusters.data.QuestCluster;
-import com.questclusters.editor.QuestClustersEditor;
 import com.questclusters.editor.data.CanvasElement;
 import com.questclusters.editor.data.ChapterExtras;
 import com.questclusters.editor.data.EditorPatch;
 import com.questclusters.editor.data.ModClassifier;
 import com.questclusters.editor.data.NodeKeys;
 import com.questclusters.editor.data.QuestAutoLayout;
-import com.questclusters.migration.MigrationRunner;
 import com.questclusters.platform.Ftbq;
 import com.questclusters.platform.History;
 import com.questclusters.platform.Rl;
@@ -31,7 +29,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -197,19 +194,8 @@ public final class ChapterRefactor {
     private static void splitIntoModChapters(ServerPlayer player, ServerQuestFile file, Chapter sourceChapter,
                                              List<ModClassifier.ModBucket> buckets,
                                              boolean autoLayout, boolean createLinks) {
-        // Automatic safety zip backup before multi-chapter refactoring
-        try {
-            if (file.getFolder() != null) {
-                file.saveNow();
-                Path backup = MigrationRunner.backup(file.getFolder(), System.currentTimeMillis(), "mod_split");
-                if (backup != null) {
-                    player.displayClientMessage(Component.translatable("quest_clusters_editor.transfer.backup",
-                            backup.getFileName().toString()).withStyle(ChatFormatting.GRAY), false);
-                }
-            }
-        } catch (Exception e) {
-            QuestClustersEditor.LOGGER.warn("Could not write pre-split backup zip: {}", e.toString());
-        }
+        if (buckets.stream().allMatch(b -> b.quests().isEmpty())) return;
+        if (!BookBackup.make(player, file, "mod_split")) return;
 
         long groupId = sourceChapter.getGroup() != null ? sourceChapter.getGroup().id : 0L;
         int createdChapters = 0;
@@ -466,27 +452,35 @@ public final class ChapterRefactor {
             ChapterExtras srcCopy = srcOrig.copy();
             boolean srcChanged = false;
 
+            // lines that only connect moved objects go along; of the others, the moved ends are cut off here. That way
+            // they are part of this undo step and come back with it.
             for (int i = srcCopy.decorativeLines.size() - 1; i >= 0; i--) {
                 List<String> line = srcCopy.decorativeLines.get(i);
+                if (line.stream().noneMatch(movedKeys::contains)) continue;
+                srcChanged = true;
                 if (movedKeys.containsAll(line)) {
                     srcCopy.decorativeLines.remove(i);
                     if (dstCopy == null) dstCopy = ServerEditor.book().chapter(targetChapter.id).copy();
                     if (!dstCopy.decorativeLines.contains(line)) {
                         dstCopy.decorativeLines.add(new ArrayList<>(line));
                     }
-                    srcChanged = true;
+                    continue;
                 }
+                line.removeIf(movedKeys::contains);
+                if (line.size() < 2) srcCopy.decorativeLines.remove(i);
             }
 
             for (int i = srcCopy.hiddenLines.size() - 1; i >= 0; i--) {
                 ChapterExtras.HiddenLine hl = srcCopy.hiddenLines.get(i);
-                if (movedKeys.contains(hl.source()) && movedKeys.contains(hl.dependency())) {
-                    srcCopy.hiddenLines.remove(i);
+                boolean source = movedKeys.contains(hl.source()), dependency = movedKeys.contains(hl.dependency());
+                if (!source && !dependency) continue;
+                srcCopy.hiddenLines.remove(i);
+                srcChanged = true;
+                if (source && dependency) {
                     if (dstCopy == null) dstCopy = ServerEditor.book().chapter(targetChapter.id).copy();
                     if (!dstCopy.hiddenLines.contains(hl)) {
                         dstCopy.hiddenLines.add(hl);
                     }
-                    srcChanged = true;
                 }
             }
 

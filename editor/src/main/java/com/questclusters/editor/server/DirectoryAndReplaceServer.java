@@ -1,10 +1,8 @@
 package com.questclusters.editor.server;
 
 import com.questclusters.data.QuestCluster;
-import com.questclusters.editor.QuestClustersEditor;
 import com.questclusters.editor.data.BatchReplaceEngine;
 import com.questclusters.editor.mixin.QuestObjectIconAccessor;
-import com.questclusters.migration.MigrationRunner;
 import com.questclusters.platform.Ftbq;
 import com.questclusters.platform.History;
 import com.questclusters.platform.Rl;
@@ -31,11 +29,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Server-side handler for Phase 3:
@@ -177,41 +175,18 @@ public final class DirectoryAndReplaceServer {
         boolean doClusters = req.getBoolean("do_clusters");
         String clientLocale = req.getString("locale");
 
-        backupBook(player, file, "text_replace");
-
-        int[] matchCounter = {0};
-        int objectsTouched = 0;
-
-        java.util.function.Function<String, String> replacer = s -> {
-            var r = BatchReplaceEngine.replaceText(s, find, replace, caseSensitive);
-            matchCounter[0] += r.replacements();
-            return r.text();
-        };
         List<String> locales = clientLocale.isBlank() ? List.of() : List.of(clientLocale);
-
         List<Chapter> chapters = scopeChapter != null ? List.of(scopeChapter) : file.getAllChapters();
-        for (Chapter ch : chapters) {
-            if (scopeChapter == null && doTitle) {
-                if (Ftbq.serverReplaceObjectText(file, ch, locales, replacer, true, false, false) > 0) {
-                    objectsTouched++;
-                }
-            }
-            for (Quest q : ch.getQuests()) {
-                if (Ftbq.serverReplaceObjectText(file, q, locales, replacer, doTitle, doSubtitle, doDesc) > 0) {
-                    objectsTouched++;
-                }
-                if (doTitle) {
-                    for (Task t : q.getTasks()) {
-                        if (Ftbq.serverReplaceObjectText(file, t, locales, replacer, true, false, false) > 0) {
-                            objectsTouched++;
-                        }
-                    }
-                }
-            }
-        }
+        int[] matches = {0}, objects = {0};
 
+        // looks at everything first: nothing to replace means no backup either (only the newest ones are kept)
+        Function<String, String> count = s -> {
+            matches[0] += BatchReplaceEngine.replaceText(s, find, replace, caseSensitive).replacements();
+            return s;
+        };
+        replaceTexts(file, chapters, scopeChapter == null, locales, count, doTitle, doSubtitle, doDesc);
+        List<History.Change> clusterChanges = new ArrayList<>();
         if (doClusters) {
-            List<History.Change> clusterChanges = new ArrayList<>();
             for (QuestCluster c : List.copyOf(ServerClusters.store().all())) {
                 if (scopeChapter != null && c.chapterId() != scopeChapter.id) continue;
                 var rt = doTitle ? BatchReplaceEngine.replaceText(c.title(), find, replace, caseSensitive)
@@ -219,18 +194,49 @@ public final class DirectoryAndReplaceServer {
                 var rs = doSubtitle ? BatchReplaceEngine.replaceText(c.subtitle(), find, replace, caseSensitive)
                         : new BatchReplaceEngine.TextResult(c.subtitle(), 0);
                 if (rt.replacements() > 0 || rs.replacements() > 0) {
-                    matchCounter[0] += rt.replacements() + rs.replacements();
-                    objectsTouched++;
+                    matches[0] += rt.replacements() + rs.replacements();
+                    objects[0]++;
                     clusterChanges.add(new ClusterChangeEvent(c, c.withText(rt.text(), rs.text())));
                 }
             }
-            if (!clusterChanges.isEmpty()) {
-                History.record(file, clusterChanges);
+        }
+        if (matches[0] == 0) {
+            nothingFound(player);
+            return;
+        }
+        if (!BookBackup.make(player, file, "text_replace")) return;
+
+        objects[0] += replaceTexts(file, chapters, scopeChapter == null, locales,
+                s -> BatchReplaceEngine.replaceText(s, find, replace, caseSensitive).text(), doTitle, doSubtitle, doDesc);
+        if (!clusterChanges.isEmpty()) {
+            History.record(file, clusterChanges);
+        }
+        player.displayClientMessage(Component.translatable("quest_clusters_editor.replace.done_text",
+                matches[0], objects[0]).withStyle(ChatFormatting.GREEN), false);
+    }
+
+    /** Runs every text of the chapters through {@code replacer}. Returns the number of objects that changed. */
+    private static int replaceTexts(ServerQuestFile file, List<Chapter> chapters, boolean chapterTitles, List<String> locales,
+                                    Function<String, String> replacer, boolean doTitle, boolean doSubtitle, boolean doDesc) {
+        int changed = 0;
+        for (Chapter ch : chapters) {
+            if (chapterTitles && doTitle && Ftbq.serverReplaceObjectText(file, ch, locales, replacer, true, false, false) > 0) {
+                changed++;
+            }
+            for (Quest q : ch.getQuests()) {
+                if (Ftbq.serverReplaceObjectText(file, q, locales, replacer, doTitle, doSubtitle, doDesc) > 0) changed++;
+                if (!doTitle) continue;
+                for (Task t : q.getTasks()) {
+                    if (Ftbq.serverReplaceObjectText(file, t, locales, replacer, true, false, false) > 0) changed++;
+                }
             }
         }
+        return changed;
+    }
 
-        player.displayClientMessage(Component.translatable("quest_clusters_editor.replace.done_text",
-                matchCounter[0], objectsTouched).withStyle(ChatFormatting.GREEN), false);
+    private static void nothingFound(ServerPlayer player) {
+        player.displayClientMessage(Component.translatable("quest_clusters_editor.replace.preview_none")
+                .withStyle(ChatFormatting.YELLOW), false);
     }
 
     private static void executeItemReplace(ServerPlayer player, ServerQuestFile file,
@@ -254,50 +260,32 @@ public final class DirectoryAndReplaceServer {
         boolean doTables = req.getBoolean("do_tables");
         boolean doIcons = req.getBoolean("do_icons");
 
-        backupBook(player, file, "item_replace");
-
-        int updated = 0;
+        int found = 0;
+        List<Runnable> edits = new ArrayList<>(); // collected first: nothing to replace means no backup either
         List<Chapter> chapters = scopeChapter != null ? List.of(scopeChapter) : file.getAllChapters();
         for (Chapter ch : chapters) {
             if (doIcons && matchesItem(rawIconOf(ch), oldIdNorm)) {
-                replaceRawIcon(file, ch, newItem);
-                updated++;
+                edits.add(() -> replaceRawIcon(file, ch, newItem));
+                found++;
             }
             for (Quest q : ch.getQuests()) {
                 if (doIcons && matchesItem(rawIconOf(q), oldIdNorm)) {
-                    replaceRawIcon(file, q, newItem);
-                    updated++;
+                    edits.add(() -> replaceRawIcon(file, q, newItem));
+                    found++;
                 }
                 if (doTasks) {
                     for (Task t : q.getTasks()) {
                         if (t instanceof ItemTask it && matchesItem(it.getItemStack(), oldIdNorm)) {
-                            int count = Math.max(1, (int) Math.min(Integer.MAX_VALUE, it.getMaxProgress()));
-                            CompoundTag snap = new CompoundTag();
-                            Ftbq.write(it, snap);
-                            it.setStackAndCount(new ItemStack(newItem), count);
-                            CompoundTag after = new CompoundTag();
-                            Ftbq.write(it, after);
-                            Ftbq.read(it, snap);
-                            Ftbq.serverModifyObject(file, it, tag -> {
-                                tag.getAllKeys().clear();
-                                tag.merge(after);
-                            });
-                            updated++;
+                            edits.add(() -> replaceTaskItem(file, it, newItem));
+                            found++;
                         }
                     }
                 }
                 if (doRewards) {
                     for (Reward r : q.getRewards()) {
                         if (r instanceof ItemReward ir && matchesItem(ir.getItem(), oldIdNorm)) {
-                            int count = Math.max(1, ir.getCount());
-                            ItemReward temp = new ItemReward(ir.id, q, new ItemStack(newItem), count);
-                            CompoundTag after = new CompoundTag();
-                            Ftbq.write(temp, after);
-                            Ftbq.serverModifyObject(file, ir, tag -> {
-                                if (after.contains("item")) tag.put("item", after.get("item"));
-                                if (after.contains("count")) tag.put("count", after.get("count"));
-                            });
-                            updated++;
+                            edits.add(() -> Ftbq.serverModifyObject(file, ir, tag -> putItem(tag, ir, newItem)));
+                            found++;
                         }
                     }
                 }
@@ -306,29 +294,15 @@ public final class DirectoryAndReplaceServer {
 
         if (doTables && scopeChapter == null) {
             for (RewardTable table : file.getRewardTables()) {
-                boolean tableChanged = false;
-                for (var wr : table.getWeightedRewards()) {
-                    if (wr.getReward() instanceof ItemReward ir && matchesItem(ir.getItem(), oldIdNorm)) {
-                        int count = Math.max(1, ir.getCount());
-                        ItemReward temp = new ItemReward(ir.id, ir.getQuest(), new ItemStack(newItem), count);
-                        CompoundTag after = new CompoundTag();
-                        Ftbq.write(temp, after);
-                        CompoundTag cur = new CompoundTag();
-                        Ftbq.write(ir, cur);
-                        if (after.contains("item")) cur.put("item", after.get("item"));
-                        if (after.contains("count")) cur.put("count", after.get("count"));
-                        Ftbq.read(ir, cur);
-                        tableChanged = true;
-                        updated++;
+                Map<Integer, ItemReward> entries = new LinkedHashMap<>();
+                for (int i = 0; i < table.getWeightedRewards().size(); i++) {
+                    if (table.getWeightedRewards().get(i).getReward() instanceof ItemReward ir && matchesItem(ir.getItem(), oldIdNorm)) {
+                        entries.put(i, ir);
                     }
                 }
-                if (tableChanged) {
-                    CompoundTag tTag = new CompoundTag();
-                    Ftbq.write(table, tTag);
-                    Ftbq.serverModifyObject(file, table, tag -> {
-                        tag.getAllKeys().clear();
-                        tag.merge(tTag);
-                    });
+                if (!entries.isEmpty()) {
+                    edits.add(() -> replaceTableItems(file, table, entries, newItem));
+                    found += entries.size();
                 }
             }
         }
@@ -340,16 +314,57 @@ public final class DirectoryAndReplaceServer {
                 String nextIcon = BatchReplaceEngine.replaceClusterIconItem(c.style().icon(), oldIdNorm, newIdNorm);
                 if (nextIcon != null) {
                     clusterChanges.add(new ClusterChangeEvent(c, c.withStyle(c.style().withIcon(nextIcon))));
-                    updated++;
+                    found++;
                 }
             }
             if (!clusterChanges.isEmpty()) {
-                History.record(file, clusterChanges);
+                edits.add(() -> History.record(file, clusterChanges));
             }
         }
 
+        if (edits.isEmpty()) {
+            nothingFound(player);
+            return;
+        }
+        if (!BookBackup.make(player, file, "item_replace")) return;
+        edits.forEach(Runnable::run);
         player.displayClientMessage(Component.translatable("quest_clusters_editor.replace.done_item",
-                updated, oldIdNorm, newIdNorm).withStyle(ChatFormatting.GREEN), false);
+                found, oldIdNorm, newIdNorm).withStyle(ChatFormatting.GREEN), false);
+    }
+
+    private static void replaceTaskItem(ServerQuestFile file, ItemTask task, Item newItem) {
+        int count = Math.max(1, (int) Math.min(Integer.MAX_VALUE, task.getMaxProgress()));
+        CompoundTag before = new CompoundTag();
+        Ftbq.write(task, before);
+        task.setStackAndCount(new ItemStack(newItem), count);
+        CompoundTag after = new CompoundTag();
+        Ftbq.write(task, after);
+        Ftbq.read(task, before);
+        Ftbq.serverModifyObject(file, task, tag -> {
+            tag.getAllKeys().clear();
+            tag.merge(after);
+        });
+    }
+
+    /**
+     * The table itself is not touched here, only its data: FTB Quests compares the new data with the table to see
+     * whether there is anything to save, send and undo.
+     *
+     * @param entries position in the table → reward
+     */
+    private static void replaceTableItems(ServerQuestFile file, RewardTable table, Map<Integer, ItemReward> entries, Item newItem) {
+        Ftbq.serverModifyObject(file, table, tag -> {
+            ListTag rewards = tag.getList("rewards", Tag.TAG_COMPOUND);
+            entries.forEach((i, reward) -> putItem(rewards.getCompound(i), reward, newItem));
+        });
+    }
+
+    /** The other item, the same amount, in the saved data of an item reward. */
+    private static void putItem(CompoundTag tag, ItemReward reward, Item newItem) {
+        CompoundTag t = new CompoundTag();
+        Ftbq.write(new ItemReward(reward.id, reward.getQuest(), new ItemStack(newItem), Math.max(1, reward.getCount())), t);
+        if (t.contains("item")) tag.put("item", t.get("item"));
+        if (t.contains("count")) tag.put("count", t.get("count"));
     }
 
     private static void replaceRawIcon(ServerQuestFile file, QuestObjectBase obj, Item newItem) {
@@ -372,20 +387,5 @@ public final class DirectoryAndReplaceServer {
         if (stack == null || stack.isEmpty()) return false;
         ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return key != null && key.toString().equals(normId);
-    }
-
-    private static void backupBook(ServerPlayer player, ServerQuestFile file, String tag) {
-        try {
-            if (file.getFolder() != null) {
-                file.saveNow();
-                Path backup = MigrationRunner.backup(file.getFolder(), System.currentTimeMillis(), tag);
-                if (backup != null) {
-                    player.displayClientMessage(Component.translatable("quest_clusters_editor.transfer.backup",
-                            backup.getFileName().toString()).withStyle(ChatFormatting.GRAY), false);
-                }
-            }
-        } catch (Exception e) {
-            QuestClustersEditor.LOGGER.warn("Could not write pre-replace backup zip: {}", e.toString());
-        }
     }
 }

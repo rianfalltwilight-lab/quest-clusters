@@ -34,26 +34,23 @@ public final class BatchReplaceEngine {
             return new TextResult(input == null ? "" : input, 0);
         }
         String rep = replace == null ? "" : replace;
-        String haystack = caseSensitive ? input : input.toLowerCase(Locale.ROOT);
-        String needle = caseSensitive ? find : find.toLowerCase(Locale.ROOT);
-        if (needle.isEmpty()) {
-            return new TextResult(input, 0);
-        }
-
-        int idx = haystack.indexOf(needle);
-        if (idx < 0) {
-            return new TextResult(input, 0);
-        }
-
         StringBuilder sb = new StringBuilder(input.length() + 16);
         int cursor = 0;
         int count = 0;
-        int nLen = find.length();
-        while (idx >= 0) {
-            sb.append(input, cursor, idx).append(rep);
-            cursor = idx + nLen;
-            count++;
-            idx = haystack.indexOf(needle, cursor);
+        // compared inside the original text: lower-casing a copy can change its length ("İ" becomes two characters)
+        // and the positions found there would not fit any more
+        for (int i = 0; i <= input.length() - find.length(); ) {
+            if (input.regionMatches(!caseSensitive, i, find, 0, find.length())) {
+                sb.append(input, cursor, i).append(rep);
+                i += find.length();
+                cursor = i;
+                count++;
+            } else {
+                i++;
+            }
+        }
+        if (count == 0) {
+            return new TextResult(input, 0);
         }
         sb.append(input, cursor, input.length());
         String result = sb.toString();
