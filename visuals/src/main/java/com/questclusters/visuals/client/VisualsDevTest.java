@@ -13,6 +13,12 @@ import java.util.function.IntSupplier;
 
 /** Visuals checks for the dev self-test (only registered with -Dquest_clusters.devtest). */
 final class VisualsDevTest {
+    /** 12 frames of 1024 x 1024; the second has 100 KB of image data. */
+    private static final ResourceLocation BIG_APNG = Rl.of("quest_clusters_visuals", "textures/devtest/big.apng.png");
+    /** Named like an animated PNG, but a plain one. */
+    private static final ResourceLocation PLAIN_APNG = Rl.of("quest_clusters_visuals", "textures/devtest/plain.apng.png");
+    private static final java.util.Set<Integer> seen = new java.util.TreeSet<>();
+    private static int asked;
     private static double size0;
     private static int zoom0;
 
@@ -65,8 +71,11 @@ final class VisualsDevTest {
                     DevSelfTest.moduleCheck(!(Icon.getIcon("entity:minecraft:zombie[rotate=maybe]") instanceof EntityIcon), "visuals: invalid entity icon falls back");
                     ResourceLocation apng = Rl.of("quest_clusters_visuals", "textures/gui/example.apng.png");
                     DevSelfTest.moduleCheck(ApngTextures.bindIfAnimated(apng), "visuals: .apng.png binds an animation frame");
-                    DevSelfTest.moduleCheck(!ApngTextures.bindIfAnimated(Rl.mc("textures/block/stone.png")),
-                            "visuals: plain textures untouched");
+                    DevSelfTest.moduleCheck(!ApngTextures.bindIfAnimated(Rl.mc("textures/block/stone.png"))
+                            && !ApngTextures.bindIfAnimated(PLAIN_APNG), "visuals: plain textures untouched, whatever their name");
+                    DevSelfTest.moduleCheck(ApngTextures.mode(apng).equals("kept"), "visuals: a small animated PNG is decoded once (" + ApngTextures.mode(apng) + ")");
+                    DevSelfTest.moduleCheck(ApngTextures.currentFrame(BIG_APNG) != null && ApngTextures.mode(BIG_APNG).equals("streamed"),
+                            "visuals: one of 48 MB decoded is played from its file (" + ApngTextures.mode(BIG_APNG) + ")");
                     var ch = ClientQuestFile.INSTANCE.getChapter(0xC1L);
                     DevSelfTest.moduleCheck(ChapterShaders.shaderFor(ch) != null, "visuals: chapter background shader compiled");
                     VisualsConfig.SHADER_BACKGROUND.set(true);
@@ -74,11 +83,31 @@ final class VisualsDevTest {
                     return 25;
                 },
                 () -> {
+                    // asked for some 25 times; the picture has to change, past the frame with more than 64 KB of data
+                    seen.add(bigFrame());
+                    if (++asked < 25) return -1;
+                    seen.remove(-1);
+                    DevSelfTest.moduleCheck(seen.size() >= 3 && seen.contains(1) && seen.contains(2), "visuals: ... and moves (pictures seen: " + seen + ")");
+                    return 2;
+                },
+                () -> {
                     DevSelfTest.moduleShot("qc_20_visuals_shader_entity_apng");
                     VisualsConfig.SHADER_BACKGROUND.set(false);
                     return 5;
                 }
         ));
+    }
+
+    /** Which of its 12 pictures the big animated PNG shows now, told by where the red square is; -1 if none. */
+    private static int bigFrame() {
+        ResourceLocation id = ApngTextures.currentFrame(BIG_APNG);
+        if (id == null) return -1;
+        try (var img = DevSelfTest.texturePixels(id, 1024, 1024)) {
+            for (int i = 0; i < 12; i++) {
+                if ((img.getPixelRGBA(i * 80 + 5, i * 80 + 5) & 0xFF) == 255) return i;
+            }
+        }
+        return -1;
     }
 
     private static void collect(dev.ftb.mods.ftblibrary.config.ConfigGroup g, List<String> keys) {

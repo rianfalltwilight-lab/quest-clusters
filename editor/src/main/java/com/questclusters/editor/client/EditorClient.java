@@ -10,10 +10,12 @@ public final class EditorClient {
 
     public static void init(net.neoforged.bus.api.IEventBus modBus) {
         com.questclusters.platform.Events.clientTickStart(com.questclusters.editor.perf.VisibilityCache::clear);
-        // a resource pack may add or remove a decorative line texture
+        // a resource pack may add or remove a decorative line texture or a GIF
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent e) -> e.registerReloadListener(
-                (net.minecraft.server.packs.resources.ResourceManagerReloadListener) rm ->
-                        com.questclusters.editor.client.gui.DecorativeLinesWidget.resourcesReloaded()));
+                (net.minecraft.server.packs.resources.ResourceManagerReloadListener) rm -> {
+                    com.questclusters.editor.client.gui.DecorativeLinesWidget.resourcesReloaded();
+                    GifTextures.clear();
+                }));
         modBus.addListener(com.questclusters.editor.client.paste.ConfigPacks::register);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RegisterClientCommandsEvent e) -> {
             for (String root : java.util.List.of("qceditor", "questenhance")) {

@@ -1643,6 +1643,14 @@ public final class DevSelfTest {
                 });
     }
 
+    /** What a texture really holds, read back from the graphics card. The caller closes it. */
+    public static com.mojang.blaze3d.platform.NativeImage texturePixels(net.minecraft.resources.ResourceLocation texture, int width, int height) {
+        var img = new com.mojang.blaze3d.platform.NativeImage(width, height, false);
+        Minecraft.getInstance().getTextureManager().getTexture(texture).bind();
+        img.downloadTexture(0, false);
+        return img;
+    }
+
     public static void moduleShot(String name) {
         shot(name);
     }

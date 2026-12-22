@@ -1045,7 +1045,7 @@ final class EditorDevTest {
                 },
                 () -> {
                     var tex = com.questclusters.editor.client.gui.DecorativeLinesWidget.lastTexture;
-                    DevSelfTest.moduleCheck(tex != null && tex.getPath().startsWith("dynamic_gif/"), "animated lines: GIF presets draw the GIF's frames (" + tex + ")");
+                    DevSelfTest.moduleCheck(tex != null && tex.equals(GifTextures.currentFrame(GIF)), "animated lines: GIF presets draw the GIF's frames (" + tex + ")");
                     DevSelfTest.moduleShot("qc_40_line_gif");
                     // a horizontal frame strip (4 frames side by side): drawn one frame at a time, as tiles
                     EditorActions.send("line_presets", com.questclusters.editor.client.gui.LinePresetsScreen.patch(ClientEditor.book(),
