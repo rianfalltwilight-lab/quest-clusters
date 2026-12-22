@@ -19,6 +19,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 16-digit hex string, which FTB Quests for 1.21.1 reads as the image's id, so books keep their ids either way),
  * sent with it to clients, and handed out by the server (from the quest file's id pool) to images that have none.
  * {@code getMovableID()} returns it too, as it does on 1.21.1.
+ * <p>
+ * {@code onMoved} is empty for images on 1.20.1: here it moves them, as it does quests, so that a move does not have to
+ * be sent as an edit of the whole chapter (which makes every client reopen its quest screen). See MoveImageMixin.
  */
 @Mixin(value = ChapterImage.class, remap = false)
 public abstract class ChapterImageIdMixin implements ImageId {
@@ -27,6 +30,12 @@ public abstract class ChapterImageIdMixin implements ImageId {
 
     @Shadow
     private Chapter chapter;
+
+    @Shadow
+    private double x;
+
+    @Shadow
+    private double y;
 
     @Unique
     private long quest_clusters$id;
@@ -48,6 +57,19 @@ public abstract class ChapterImageIdMixin implements ImageId {
     @Inject(method = "getMovableID", at = @At("HEAD"), cancellable = true)
     private void quest_clusters$movableId(CallbackInfoReturnable<Long> cir) {
         cir.setReturnValue(quest_clusters$id());
+    }
+
+    @Inject(method = "onMoved", at = @At("HEAD"))
+    private void quest_clusters$move(double newX, double newY, long chapterId, CallbackInfo ci) {
+        x = newX;
+        y = newY;
+        if (chapter == null || chapter.id == chapterId) return;
+        Chapter to = chapter.file.getChapter(chapterId);
+        if (to == null) return;
+        ChapterImage self = (ChapterImage) (Object) this;
+        chapter.removeImage(self);
+        to.addImage(self);
+        chapter = to;
     }
 
     @Inject(method = "writeData", at = @At("RETURN"))

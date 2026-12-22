@@ -3,6 +3,7 @@ package com.questclusters.platform;
 import dev.ftb.mods.ftbquests.net.MoveMovableResponseMessage;
 import dev.ftb.mods.ftbquests.quest.BaseQuestFile;
 import dev.ftb.mods.ftbquests.quest.Chapter;
+import dev.ftb.mods.ftbquests.quest.ChapterImage;
 import dev.ftb.mods.ftbquests.quest.Movable;
 import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
 import net.minecraft.network.chat.Component;
@@ -99,33 +100,7 @@ public final class History {
 
     private static boolean moveTo(ServerQuestFile file, long movableId, long chapterId, double x, double y) {
         Movable m = Ftbq.movable(file, movableId);
-        if (m == null) return false;
-        if (m instanceof dev.ftb.mods.ftbquests.quest.ChapterImage img) {
-            Chapter oldCh = img.getChapter();
-            Chapter newCh = file.getChapter(chapterId);
-            if (newCh == null) return false;
-            var server = ServerLifecycleHooks.getCurrentServer();
-            if (oldCh != newCh) {
-                var tag = img.writeData(new net.minecraft.nbt.CompoundTag());
-                oldCh.removeImage(img);
-                var moved = new dev.ftb.mods.ftbquests.quest.ChapterImage(newCh);
-                moved.readData(tag);
-                moved.setPosition(x, y);
-                newCh.addImage(moved);
-                file.markDirty();
-                if (server != null) {
-                    new dev.ftb.mods.ftbquests.net.EditObjectResponseMessage(oldCh).sendToAll(server);
-                    new dev.ftb.mods.ftbquests.net.EditObjectResponseMessage(newCh).sendToAll(server);
-                }
-            } else {
-                img.setPosition(x, y);
-                file.markDirty();
-                if (server != null) {
-                    new dev.ftb.mods.ftbquests.net.EditObjectResponseMessage(oldCh).sendToAll(server);
-                }
-            }
-            return true;
-        }
+        if (m == null || (m instanceof ChapterImage && file.getChapter(chapterId) == null)) return false;
         m.onMoved(x, y, chapterId);
         file.markDirty();
         var server = ServerLifecycleHooks.getCurrentServer();

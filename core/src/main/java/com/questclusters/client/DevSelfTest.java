@@ -82,6 +82,7 @@ public final class DevSelfTest {
     private static int failures = 0;
     private static QuestScreen screen;
     private static double[] before;
+    private static double[] anchorBefore;
     private static int[] dragFrom;
     private static int waitedForSettlement;
     private static int pacingTicks;
@@ -228,6 +229,7 @@ public final class DevSelfTest {
         STEPS.add(() -> {
             check(!ClusterViewState.isExpanded(cluster()), "left click on frame title strip collapses");
             before = new double[]{cluster().x(), cluster().y(), ClientQuestFile.INSTANCE.getQuest(D1).getX()};
+            anchorBefore = anchorInside() == null ? null : new double[]{anchorInside().getX(), anchorInside().getY()};
             int[] p = centre(box());
             double cell = screen.getQuestButtonSize() + screen.getQuestButtonSpacing();
             press(p[0], p[1], 0);
@@ -240,18 +242,21 @@ public final class DevSelfTest {
                     "drag moves the box by (2,1): now " + c.x() + "," + c.y());
             double qx = ClientQuestFile.INSTANCE.getQuest(D1).getX();
             check(Math.abs(qx - (before[2] + 2)) < 1e-6, "drag moves member quests too: D1.x " + before[2] + " -> " + qx);
+            checkMoveSynced("drag", 2, 1);
             undo();
             return 20;
         });
         STEPS.add(() -> {
             check(Math.abs(cluster().x() - before[0]) < 1e-6 && Math.abs(ClientQuestFile.INSTANCE.getQuest(D1).getX() - before[2]) < 1e-6,
                     "one undo puts box and members back (box " + cluster().x() + ", D1 " + ClientQuestFile.INSTANCE.getQuest(D1).getX() + ")");
+            checkMoveSynced("undo", 0, 0);
             redo();
             return 20;
         });
         STEPS.add(() -> {
             check(Math.abs(cluster().x() - (before[0] + 2)) < 1e-6 && Math.abs(ClientQuestFile.INSTANCE.getQuest(D1).getX() - (before[2] + 2)) < 1e-6,
                     "redo moves them again");
+            checkMoveSynced("redo", 2, 1);
             // ---- the same drag through Minecraft's real mouse handler (hover, press, move over frames, release)
             before = new double[]{cluster().x(), cluster().y(), ClientQuestFile.INSTANCE.getQuest(D1).getX()};
             int[] p = centre(box());
@@ -1528,6 +1533,21 @@ public final class DevSelfTest {
 
     private static double screenY(Widget w) {
         return screen.questPanel.getY() - screen.questPanel.getScrollY() + w.posY;
+    }
+
+    /** The fixture's guide point inside the cluster, or null if no module draws lines through it (it stays then). */
+    private static dev.ftb.mods.ftbquests.quest.Movable anchorInside() {
+        var inside = com.questclusters.compat.QuestEnhanceCompat.anchorsInside(ClientQuestFile.INSTANCE.getChapter(chapterId()), cluster().members());
+        return inside.contains(0xA1L) ? Ftbq.movable(ClientQuestFile.INSTANCE, 0xA1L) : null;
+    }
+
+    /** Moves are sent as moves: the open quest screen stays, and images inside the cluster arrive with it. */
+    private static void checkMoveSynced(String what, double dx, double dy) {
+        check(dev.ftb.mods.ftblibrary.util.client.ClientUtils.getCurrentGuiAs(QuestScreen.class) == screen, what + " keeps the quest screen open");
+        var a = anchorInside();
+        if (a == null || anchorBefore == null) return;
+        check(Math.abs(a.getX() - (anchorBefore[0] + dx)) < 1e-6 && Math.abs(a.getY() - (anchorBefore[1] + dy)) < 1e-6,
+                what + " moves the guide point inside too: " + a.getX() + "," + a.getY());
     }
 
     private static int[] centre(Widget w) {

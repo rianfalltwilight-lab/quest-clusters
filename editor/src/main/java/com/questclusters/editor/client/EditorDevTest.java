@@ -725,8 +725,8 @@ final class EditorDevTest {
                                     + d5.getX() + " -> " + d6.getX() + ")");
 
                     // 3. Lossless cross-chapter Ctrl+X cut of D5 from C2 into C3 (D6 remains in C2 depending on D5!)
-                    DevSelfTest.moduleCheck(CanvasEdit.cutObjects(List.of(D5)) && CanvasEdit.hasCutClipboard(),
-                            "refactor: Ctrl+X staged quest D5 in lossless cut clipboard");
+                    DevSelfTest.moduleCheck(CanvasEdit.cutObjects(List.of(D5, A7)) && CanvasEdit.hasCutClipboard(),
+                            "refactor: Ctrl+X staged quest D5 and image A7 in lossless cut clipboard");
                     Chapter c3 = file.getChapter(C3);
                     DevSelfTest.moduleCheck(CanvasEdit.pasteCut(DevSelfTest.questScreen(), c3, 2.0, 2.0, true),
                             "refactor: Ctrl+V dispatched lossless cross-chapter cut to C3");
@@ -738,6 +738,11 @@ final class EditorDevTest {
                     Chapter c2 = file.getChapter(C2), c3 = file.getChapter(C3);
                     DevSelfTest.moduleCheck(d5 != null && d5.getChapter() == c3,
                             "refactor: D5 moved to C3 with original quest ID preserved");
+                    ChapterImage a7 = com.questclusters.platform.Ftbq.image(file, A7);
+                    DevSelfTest.moduleCheck(a7 != null && a7.getChapter() == c3
+                                    && c3.getImages().stream().filter(i -> i.getMovableID() == A7).count() == 1
+                                    && c2.getImages().stream().noneMatch(i -> i.getMovableID() == A7),
+                            "refactor: image A7 moved to C3 once, with its ID");
                     DevSelfTest.moduleCheck(d5 != null && file.selfTeamData.isCompleted(d5),
                             "refactor: D5 team completion progress preserved across chapter cut");
                     boolean portalInC2 = c2.getQuestLinks().stream().anyMatch(l -> l.linksTo(d5));
