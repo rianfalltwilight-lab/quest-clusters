@@ -11,8 +11,8 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -37,8 +37,9 @@ public final class Net {
     private record Envelope(ResourceLocation id, Object payload) {
     }
 
-    private static final Map<ResourceLocation, Entry> ENTRIES = new HashMap<>();
-    private static final Map<String, SimpleChannel> CHANNELS = new HashMap<>();
+    // written from the mods' constructors, which Forge runs at the same time (it does not wait for dependencies)
+    private static final Map<ResourceLocation, Entry> ENTRIES = new ConcurrentHashMap<>();
+    private static final Map<String, SimpleChannel> CHANNELS = new ConcurrentHashMap<>();
 
     private Net() {
     }
@@ -55,7 +56,7 @@ public final class Net {
     }
 
     public static final class Channel {
-        private Channel() {
+        Channel() {
         }
 
         @SuppressWarnings({"unchecked", "rawtypes"})
@@ -90,6 +91,11 @@ public final class Net {
         } else if (entry.server() != null && ctx.get().getSender() != null) {
             entry.server().handle(e.payload(), ctx.get().getSender());
         }
+    }
+
+    /** For tests: whether a payload with this id was registered. */
+    static boolean isRegistered(ResourceLocation id) {
+        return ENTRIES.containsKey(id);
     }
 
     private static SimpleChannel channelOf(CustomPacketPayload payload) {
