@@ -8,8 +8,10 @@ import com.questclusters.editor.data.QuestExtras;
 import com.questclusters.editor.net.EditorNetwork;
 import dev.ftb.mods.ftblibrary.config.ImageResourceConfig;
 import dev.ftb.mods.ftblibrary.config.ui.resource.SelectImageResourceScreen;
+import dev.ftb.mods.ftblibrary.ui.misc.SimpleToast;
 import dev.ftb.mods.ftbquests.client.ClientQuestFile;
 import dev.ftb.mods.ftbquests.client.gui.quests.QuestScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.Collection;
@@ -26,16 +28,26 @@ public final class EditorActions {
      * sent; the server's sync replaces the local copy with the authoritative result (or reverts a rejected edit).
      */
     public static void send(String action, EditorPatch patch) {
-        if (!patch.isEmpty()) {
-            Net.sendToServer(new EditorNetwork.Edit(action, patch.write()));
+        if (!patch.isEmpty() && send(new EditorNetwork.Edit(action, patch.write()))) {
             patch.applyTo(ClientEditor.book());
         }
     }
 
     public static void send(String action, net.minecraft.nbt.CompoundTag rawPayload) {
         if (rawPayload != null && !rawPayload.isEmpty()) {
-            Net.sendToServer(new EditorNetwork.Edit(action, rawPayload));
+            send(new EditorNetwork.Edit(action, rawPayload));
         }
+    }
+
+    /** False, and a message for the player, if the change is more than the server takes in one go. */
+    private static boolean send(EditorNetwork.Edit edit) {
+        if (!EditorNetwork.fits(edit)) {
+            SimpleToast.error(Component.translatable("quest_clusters_editor.edit.too_big"),
+                    Component.translatable("quest_clusters_editor.edit.too_big.hint"));
+            return false;
+        }
+        Net.sendToServer(edit);
+        return true;
     }
 
     public static void editChapter(String action, long chapterId, Consumer<ChapterExtras> edit) {

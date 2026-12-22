@@ -18,7 +18,7 @@ public final class EditorNetwork {
 
     public record SyncBook(CompoundTag data) implements CustomPacketPayload {
         public static final Type<SyncBook> TYPE = new Type<>(Rl.of(QuestClustersEditor.MOD_ID, "sync_book"));
-        public static final StreamCodec<ByteBuf, SyncBook> CODEC = ByteBufCodecs.COMPOUND_TAG.map(SyncBook::new, SyncBook::data);
+        public static final StreamCodec<ByteBuf, SyncBook> CODEC = ByteBufCodecs.TRUSTED_COMPOUND_TAG.map(SyncBook::new, SyncBook::data);
 
         @Override
         public Type<SyncBook> type() {
@@ -38,6 +38,21 @@ public final class EditorNetwork {
         }
     }
 
+    /** Whether the server will read this: it refuses more than 2 MB of data at once, and the player with it. */
+    public static boolean fits(Edit edit) {
+        ByteBuf buf = io.netty.buffer.Unpooled.buffer();
+        try {
+            Edit.CODEC.encode(buf, edit);
+            // even empty tags count for at most some 50 bytes each, so a small message always passes
+            if (buf.readableBytes() > 16_384) Edit.CODEC.decode(buf);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        } finally {
+            buf.release();
+        }
+    }
+
     public record PersistentRequest(java.util.List<String> keys) implements CustomPacketPayload {
         public static final Type<PersistentRequest> TYPE = new Type<>(Rl.of(QuestClustersEditor.MOD_ID, "persistent_request"));
         public static final StreamCodec<ByteBuf, PersistentRequest> CODEC = ByteBufCodecs.stringUtf8(128)
@@ -53,7 +68,7 @@ public final class EditorNetwork {
         public static final Type<PersistentResponse> TYPE = new Type<>(Rl.of(QuestClustersEditor.MOD_ID, "persistent_response"));
         public static final StreamCodec<ByteBuf, PersistentResponse> CODEC = StreamCodec.composite(
                 ByteBufCodecs.stringUtf8(128).apply(ByteBufCodecs.list(64)), PersistentResponse::keys,
-                ByteBufCodecs.COMPOUND_TAG, PersistentResponse::forge, ByteBufCodecs.COMPOUND_TAG, PersistentResponse::kubejs,
+                ByteBufCodecs.TRUSTED_COMPOUND_TAG, PersistentResponse::forge, ByteBufCodecs.TRUSTED_COMPOUND_TAG, PersistentResponse::kubejs,
                 PersistentResponse::new);
 
         @Override

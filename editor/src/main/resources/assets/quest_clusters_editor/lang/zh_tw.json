@@ -392,6 +392,8 @@
   "quest_clusters_editor.outliner.create_group_btn": "+ 新增大類並歸入",
   "quest_clusters_editor.outliner.move_to_group": "移入大類…",
   "quest_clusters_editor.outliner.apply": "✔ 套用儲存",
+  "quest_clusters_editor.edit.too_big": "改動太大，沒有送出",
+  "quest_clusters_editor.edit.too_big.hint": "請分幾次做，每次少選一些任務",
   "quest_clusters_editor.replace.title": "全域尋找與批次取代工作台（執行前自動 zip 備份）",
   "quest_clusters_editor.replace.tab_text": "文字尋找取代",
   "quest_clusters_editor.replace.tab_item": "物品 ID 批次取代",

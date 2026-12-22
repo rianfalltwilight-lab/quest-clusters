@@ -392,6 +392,8 @@
   "quest_clusters_editor.outliner.create_group_btn": "+ 新建大类并归入",
   "quest_clusters_editor.outliner.move_to_group": "移入大类…",
   "quest_clusters_editor.outliner.apply": "✔ 应用保存",
+  "quest_clusters_editor.edit.too_big": "改动太大，没有发送",
+  "quest_clusters_editor.edit.too_big.hint": "请分几次做，每次少选一些任务",
   "quest_clusters_editor.replace.title": "全局查找与批量替换工作台（执行前自动 zip 备份）",
   "quest_clusters_editor.replace.tab_text": "文本查找替换",
   "quest_clusters_editor.replace.tab_item": "物品 ID 批量替换",

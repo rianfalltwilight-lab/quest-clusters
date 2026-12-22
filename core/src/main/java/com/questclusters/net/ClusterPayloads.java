@@ -248,7 +248,7 @@ public final class ClusterPayloads {
     /** A personal quest's progress of the receiving player. */
     public record PersonalSync(net.minecraft.nbt.CompoundTag state) implements CustomPacketPayload {
         public static final Type<PersonalSync> TYPE = newType("personal_sync");
-        public static final StreamCodec<ByteBuf, PersonalSync> CODEC = ByteBufCodecs.COMPOUND_TAG.map(PersonalSync::new, PersonalSync::state);
+        public static final StreamCodec<ByteBuf, PersonalSync> CODEC = ByteBufCodecs.TRUSTED_COMPOUND_TAG.map(PersonalSync::new, PersonalSync::state);
 
         @Override
         public Type<PersonalSync> type() {

@@ -40,6 +40,11 @@ public final class ByteBufCodecs {
         CompoundTag t = b.readNbt();
         return t == null ? new CompoundTag() : t;
     }, FriendlyByteBuf::writeNbt);
+    /** Without the size limit that guards against other players; only for what the server sends. */
+    public static final StreamCodec<ByteBuf, CompoundTag> TRUSTED_COMPOUND_TAG = of(b -> {
+        CompoundTag t = b.readAnySizeNbt();
+        return t == null ? new CompoundTag() : t;
+    }, FriendlyByteBuf::writeNbt);
 
     public static StreamCodec<ByteBuf, String> stringUtf8(int maxLength) {
         return of(b -> b.readUtf(maxLength), (b, s) -> b.writeUtf(s, maxLength));

@@ -392,6 +392,8 @@
   "quest_clusters_editor.outliner.create_group_btn": "+ Group Checked",
   "quest_clusters_editor.outliner.move_to_group": "Move to Group…",
   "quest_clusters_editor.outliner.apply": "✔ Apply & Save",
+  "quest_clusters_editor.edit.too_big": "Change too big",
+  "quest_clusters_editor.edit.too_big.hint": "It was not sent. Do it in several steps, with fewer quests each",
   "quest_clusters_editor.replace.title": "Batch Find & Replace Workbench (Auto-Backup)",
   "quest_clusters_editor.replace.tab_text": "Text Replace",
   "quest_clusters_editor.replace.tab_item": "Item ID Replace",
